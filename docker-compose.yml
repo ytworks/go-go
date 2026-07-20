@@ -9,5 +9,12 @@ services:
       DB_PATH: /data/gogo.db
       KATAGO_VISITS: "50"
 
+  frontend:
+    build: ./frontend
+    ports:
+      - "3000:80"
+    depends_on:
+      - backend
+
 volumes:
   gogo-data:
