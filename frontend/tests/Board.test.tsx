@@ -32,11 +32,12 @@ describe("Board", () => {
   });
 
   it("renders highlight rect and pv numbers", () => {
-    const { container, getByText } = render(
+    const { container } = render(
       <Board stones={[]} highlightRect={[0, 0, 8, 8]} pv={["C3", "D3"]} />,
     );
     expect(container.querySelector("rect.highlight")).toBeInTheDocument();
-    expect(getByText("1")).toBeInTheDocument();
-    expect(getByText("2")).toBeInTheDocument();
+    const pvNums = [...container.querySelectorAll("text.pv-num")]
+      .map((t) => t.textContent);
+    expect(pvNums).toEqual(["1", "2"]);
   });
 });

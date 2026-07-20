@@ -1,24 +1,36 @@
 import { expect, test } from "@playwright/test";
 
-test("問題選択 → 攻防 → 振り返り", async ({ page }) => {
+test("問題選択 → 攻防 → 感想戦", async ({ page }) => {
   await page.goto("/");
   await expect(page.getByRole("heading", { name: "問題一覧" })).toBeVisible();
 
-  // シード済み問題を開始
-  await page.getByRole("button", { name: /#\d+ 隅の/ }).first().click();
+  // シード済み問題カードを開始
+  await page.getByRole("button", { name: /隅の/ }).first().click();
   await expect(page.getByRole("heading", { name: /攻防練習/ })).toBeVisible();
 
-  // 空点に着手(B2 = 出題領域内の空点)し KataGo の評価を待つ
-  await page.locator('[data-vertex="B2"]').click();
-  await expect(page.locator("ol li").first()).toContainText("B2", {
-    timeout: 150_000,
-  });
+  // 練習中は評価が表示されないことを確認
+  await expect(page.getByText(/評価は表示されません/)).toBeVisible();
 
-  // 振り返りページで手順と盤面を確認
-  const url = page.url();
-  const sessionId = url.split("/practice/")[1];
-  await page.goto(`/review/${sessionId}`);
-  await expect(page.getByRole("heading", { name: /振り返り/ })).toBeVisible();
-  await expect(page.locator("ol li").first()).toContainText("あなた B2");
+  // 空点に着手(B2 = 出題領域内の空点)。KataGo の応手で 2 手進む
+  await page.locator('[data-vertex="B2"]').click();
+  await expect(page.getByText(/第 2 手/)).toBeVisible({ timeout: 150_000 });
+  await expect(page.getByText(/損/)).toHaveCount(0); // 即時評価なし
+
+  // 「終了して感想戦へ」で感想戦モードへ遷移し、初めて評価が見える
+  await page.getByRole("button", { name: "終了して感想戦へ" }).click();
+  await expect(page.getByRole("heading", { name: /感想戦/ }))
+    .toBeVisible({ timeout: 60_000 });
+  await expect(page.getByText(/結果:/)).toBeVisible();
+  const firstMove = page.locator("ol.move-list li").first();
+  await expect(firstMove).toContainText("あなた B2");
+  await expect(firstMove).toContainText("損");
   await expect(page.locator("svg.board")).toBeVisible();
+
+  // 練習ページをリロードしても復元される(遷移バグの回帰確認)
+  const reviewUrl = page.url();
+  const sessionId = reviewUrl.split("/review/")[1];
+  await page.goto(`/practice/${sessionId}`);
+  // 終了済みセッションは感想戦へ自動リダイレクト
+  await expect(page.getByRole("heading", { name: /感想戦/ }))
+    .toBeVisible({ timeout: 30_000 });
 });

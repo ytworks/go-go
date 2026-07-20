@@ -48,7 +48,7 @@ def test_start_creates_session_with_problem_payload():
     assert db.get_session(conn, started["session_id"]) is not None
 
 
-def test_play_move_records_loss_and_engine_reply():
+def test_play_move_returns_no_evaluation_but_records_loss_in_db():
     conn = db.get_conn(":memory:")
     pid = make_problem(conn)
     # ユーザー着手後: 黒視点 1.2(事前 2.0 から 0.8 目損)→ エンジン D5 応手後 1.1
@@ -57,13 +57,235 @@ def test_play_move_records_loss_and_engine_reply():
     service = PracticeService(conn, engine)
     sid = service.start(pid)["session_id"]
     result = service.play_move(sid, "C3")
-    assert abs(result["user_move"]["point_loss"] - 0.8) < 1e-6
-    assert result["user_move"]["verdict"] == "best"
+    # 練習中は評価を返さない(振り返りモードでのみ表示する要件)
+    assert "user_move" not in result
+    assert "score_lead" not in result
     assert result["engine_move"] == "D5"
     assert result["finished"] is False
+    vertices = {s["vertex"] for s in result["stones"]}
+    assert {"Q16", "D4", "C3", "D5"} <= vertices
     moves = db.list_session_moves(conn, sid)
     assert [(m["player"], m["move"]) for m in moves] == [
         ("user", "C3"), ("engine", "D5")]
+    # 目数損は DB には記録される(振り返りで使う)
+    assert abs(moves[0]["point_loss"] - 0.8) < 1e-6
+
+
+def test_play_move_stones_reflect_captures():
+    conn = db.get_conn(":memory:")
+    # 白 A1 は黒 B1 + 黒 A2 で取られる形。ユーザー(黒)が A2 を打つ
+    sgf = sgf_from_moves([("w", "A1"), ("b", "B1")])
+    pid = db.insert_problem(
+        conn, sgf=sgf, region="corner", region_coords="0,0,8,8", to_play="b",
+        theme="attack", difficulty=1.0,
+        analysis_json=json.dumps({"score_lead": 0.0, "winrate": 0.5,
+                                  "candidates": []}),
+        source_meta="{}")
+    engine = ScriptedEngine([make_analysis(0.5, "D5"),
+                             make_analysis(0.4, "C3")])
+    service = PracticeService(conn, engine)
+    sid = service.start(pid)["session_id"]
+    result = service.play_move(sid, "A2")
+    vertices = {s["vertex"] for s in result["stones"]}
+    assert "A1" not in vertices  # 取られた白石は盤面から消える
+    assert {"B1", "A2", "D5"} <= vertices
+
+
+def test_play_move_maps_katago_error_to_value_error():
+    from app.katago.protocol import KatagoError
+
+    class IllegalEngine:
+        def analyze(self, moves, *, max_visits, include_ownership=False):
+            raise KatagoError("illegal move")
+
+    conn = db.get_conn(":memory:")
+    pid = make_problem(conn)
+    service = PracticeService(conn, IllegalEngine())
+    sid = service.start(pid)["session_id"]
+    try:
+        service.play_move(sid, "A1")  # 空点だが KataGo が illegal と判定する想定
+        assert False, "should raise ValueError"
+    except ValueError:
+        pass
+    assert db.list_session_moves(conn, sid) == []  # 不正手は記録されない
+
+
+def test_get_state_restores_board_and_history():
+    conn = db.get_conn(":memory:")
+    pid = make_problem(conn)
+    engine = ScriptedEngine([make_analysis(1.2, "D5"),
+                             make_analysis(1.1, "C3")])
+    service = PracticeService(conn, engine)
+    sid = service.start(pid)["session_id"]
+    service.play_move(sid, "C3")
+    state = service.get_state(sid)
+    assert state["session_id"] == sid
+    assert state["problem"]["id"] == pid
+    assert state["finished"] is False
+    assert [(m["player"], m["move"]) for m in state["moves"]] == [
+        ("user", "C3"), ("engine", "D5")]
+    assert {"Q16", "D4", "C3", "D5"} <= {s["vertex"] for s in state["stones"]}
+    # 練習中の状態には評価情報を含めない
+    assert all("point_loss" not in m for m in state["moves"])
+    try:
+        service.get_state(9999)
+        assert False, "should raise KeyError"
+    except KeyError:
+        pass
+
+
+def test_ownership_settlement_watches_the_correct_region():
+    # KataGo の ownership は左上(T19側)起点の row-major。
+    # corner_ll(GTP rows 0-8)= 配列の下側 10 行に対応する。
+    conn = db.get_conn(":memory:")
+    pid = make_problem(conn)  # region_coords 0,0,8,8 (corner_ll)
+
+    def ownership_with(region_value: float, outside_value: float):
+        cells = []
+        for arr_row in range(19):
+            gtp_row = 18 - arr_row
+            for col in range(19):
+                inside = gtp_row <= 8 and col <= 8
+                cells.append(region_value if inside else outside_value)
+        return tuple(cells)
+
+    # 1回目の交換後と2回目の交換後で、対象領域内は不変・領域外だけ大きく変化
+    stable_a = ownership_with(1.0, -1.0)
+    stable_b = ownership_with(1.0, 1.0)  # 領域外のみ変化
+    engine = ScriptedEngine([
+        make_analysis(2.0, "D5", ownership=stable_a),   # user1 後
+        make_analysis(2.0, "C4", ownership=stable_a),   # engine1 後
+        make_analysis(2.0, "E5", ownership=stable_b),   # user2 後
+        make_analysis(2.0, "F5", ownership=stable_b),   # engine2 後
+    ])
+    service = PracticeService(conn, engine)
+    sid = service.start(pid)["session_id"]
+    service.play_move(sid, "C3")
+    result = service.play_move(sid, "C5")
+    # 領域内 ownership は安定している → 決着と判定されるべき
+    assert result["finished"] is True
+
+
+def test_engine_with_no_candidates_records_pass_to_keep_parity():
+    conn = db.get_conn(":memory:")
+    pid = make_problem(conn)
+    no_candidates = Analysis(score_lead=1.0, winrate=0.5, candidates=(),
+                             ownership=FLAT_OWNERSHIP)
+    engine = ScriptedEngine([no_candidates,
+                             make_analysis(1.0, "D5"),
+                             make_analysis(1.0, "C5")])
+    service = PracticeService(conn, engine)
+    sid = service.start(pid)["session_id"]
+    result = service.play_move(sid, "C3")
+    assert result["engine_move"] == "pass"
+    moves = db.list_session_moves(conn, sid)
+    assert [(m["player"], m["move"]) for m in moves] == [
+        ("user", "C3"), ("engine", "pass")]
+    # 次のユーザー着手も黒番のまま(パリティ維持)
+    service.play_move(sid, "C4")
+    assert engine.calls[-2][-1] == ("b", "C4")
+
+
+def test_user_can_pass():
+    conn = db.get_conn(":memory:")
+    pid = make_problem(conn)
+    engine = ScriptedEngine([make_analysis(1.5, "D5"),
+                             make_analysis(1.4, "C3")])
+    service = PracticeService(conn, engine)
+    sid = service.start(pid)["session_id"]
+    result = service.play_move(sid, "pass")
+    assert result["engine_move"] == "D5"
+    moves = db.list_session_moves(conn, sid)
+    assert moves[0]["move"] == "pass"
+
+
+def test_non_illegal_katago_error_propagates_as_engine_failure():
+    from app.katago.protocol import KatagoError
+
+    class BrokenEngine:
+        def analyze(self, moves, *, max_visits, include_ownership=False):
+            raise KatagoError("neural net evaluation failed")
+
+    conn = db.get_conn(":memory:")
+    pid = make_problem(conn)
+    service = PracticeService(conn, BrokenEngine())
+    sid = service.start(pid)["session_id"]
+    try:
+        service.play_move(sid, "C3")
+        assert False, "should raise KatagoError"
+    except KatagoError:
+        pass
+    assert db.list_session_moves(conn, sid) == []
+
+
+def test_engine_reply_analysis_failure_still_records_engine_move():
+    from app.katago.protocol import KatagoError
+
+    class FlakyEngine:
+        """1回目(ユーザー後)は成功、2回目(応手後)は失敗する。"""
+
+        def __init__(self):
+            self.calls = 0
+
+        def analyze(self, moves, *, max_visits, include_ownership=False):
+            self.calls += 1
+            if self.calls == 2:
+                raise KatagoError("transient failure")
+            return make_analysis(1.0, "D5")
+
+    conn = db.get_conn(":memory:")
+    pid = make_problem(conn)
+    service = PracticeService(conn, FlakyEngine())
+    sid = service.start(pid)["session_id"]
+    result = service.play_move(sid, "C3")
+    assert result["engine_move"] == "D5"
+    moves = db.list_session_moves(conn, sid)
+    # 応手も記録されておりパリティが壊れない
+    assert [(m["player"], m["move"]) for m in moves] == [
+        ("user", "C3"), ("engine", "D5")]
+
+
+def test_engine_reply_randomness_picks_within_threshold():
+    class PickLast:
+        def choice(self, seq):
+            return seq[-1]
+
+    conn = db.get_conn(":memory:")
+    pid = make_problem(conn)
+    # 応手側は白番: 白にとって悪い手ほど黒視点 scoreLead が大きい
+    candidates = (
+        MoveCandidate("D5", 1.0, 0.55, 50, ("D5",)),   # 最善
+        MoveCandidate("E5", 1.2, 0.54, 30, ("E5",)),   # 0.2 目損 → 許容内
+        MoveCandidate("F5", 4.0, 0.4, 5, ("F5",)),     # 3.0 目損 → 対象外
+    )
+    analysis = Analysis(score_lead=1.0, winrate=0.55, candidates=candidates,
+                        ownership=FLAT_OWNERSHIP)
+    engine = ScriptedEngine([analysis, make_analysis(0.8, "C4")])
+    service = PracticeService(conn, engine, randomness=0.5, rng=PickLast())
+    sid = service.start(pid)["session_id"]
+    result = service.play_move(sid, "C3")
+    # 閾値内の候補 {D5, E5} から選ばれる(PickLast なので E5)
+    assert result["engine_move"] == "E5"
+
+
+def test_finish_early_computes_result_and_blocks_further_moves():
+    conn = db.get_conn(":memory:")
+    pid = make_problem(conn)
+    engine = ScriptedEngine([make_analysis(1.2, "D5"),
+                             make_analysis(1.1, "C3")])
+    service = PracticeService(conn, engine)
+    sid = service.start(pid)["session_id"]
+    service.play_move(sid, "C3")
+    result = service.finish(sid)
+    assert result["verdict"] == "best"  # 損 0.8 目 < 1.0
+    assert db.get_session(conn, sid)["finished_at"] is not None
+    # 二重 finish は保存済み結果を返す
+    assert service.finish(sid) == result
+    try:
+        service.play_move(sid, "C4")
+        assert False, "should raise ValueError"
+    except ValueError:
+        pass
 
 
 def test_play_move_rejects_occupied_vertex():

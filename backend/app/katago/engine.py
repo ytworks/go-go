@@ -6,7 +6,8 @@ import subprocess
 import threading
 from typing import Callable
 
-from app.katago.protocol import Analysis, build_query, parse_response
+from app.katago.protocol import (Analysis, KatagoError, build_query,
+                                 parse_response)
 
 logger = logging.getLogger(__name__)
 
@@ -36,11 +37,25 @@ class KatagoEngine:
             self._proc = self._popen_factory()
         return self._proc
 
+    @staticmethod
+    def _kill_quietly(proc: subprocess.Popen) -> None:
+        try:
+            proc.kill()
+        except OSError:
+            pass
+
     def _query_once(self, query: dict) -> dict:
         proc = self._ensure_proc()
         proc.stdin.write(json.dumps(query) + "\n")
         proc.stdin.flush()
-        line = proc.stdout.readline()
+        # ハング対策: timeout_sec 経過でプロセスを kill し、readline を EOF で解放する
+        watchdog = threading.Timer(self._timeout_sec, self._kill_quietly,
+                                   args=(proc,))
+        watchdog.start()
+        try:
+            line = proc.stdout.readline()
+        finally:
+            watchdog.cancel()
         if not line:
             raise BrokenPipeError("katago process closed stdout")
         return json.loads(line)
@@ -56,7 +71,13 @@ class KatagoEngine:
             except (BrokenPipeError, OSError, json.JSONDecodeError) as exc:
                 logger.warning("katago query failed (%s); restarting", exc)
                 self._restart()
-                raw = self._query_once(query)
+                try:
+                    raw = self._query_once(query)
+                except (BrokenPipeError, OSError,
+                        json.JSONDecodeError) as exc2:
+                    self._restart()
+                    raise KatagoError(
+                        f"KataGo エンジンが応答しません: {exc2}") from exc2
         return parse_response(raw)
 
     def _restart(self) -> None:

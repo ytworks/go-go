@@ -22,6 +22,8 @@ export interface BoardProps {
   lastMove?: string;
   highlightRect?: [number, number, number, number];
   pv?: string[];
+  /** PV の 1 手目を打つ側の色(省略時は黒) */
+  pvFirstColor?: "b" | "w";
   ownership?: number[];
   onPlay?: (vertex: string) => void;
 }
@@ -29,7 +31,7 @@ export interface BoardProps {
 const LINES = Array.from({ length: SIZE }, (_, i) => i);
 
 export default function Board({
-  stones, lastMove, highlightRect, pv, ownership, onPlay,
+  stones, lastMove, highlightRect, pv, pvFirstColor = "b", ownership, onPlay,
 }: BoardProps) {
   const occupied = new Set(stones.map((s) => s.vertex));
 
@@ -37,7 +39,8 @@ export default function Board({
     <svg viewBox={`0 0 ${BOARD_PX} ${BOARD_PX}`} className="board"
          style={{ maxWidth: 640, width: "100%", background: "#e3b96f" }}>
       {ownership && LINES.map((y) => LINES.map((x) => {
-        const value = ownership[(SIZE - 1 - y) * SIZE + x];
+        {/* KataGo の ownership は左上(表示 y=0)起点の row-major */}
+        const value = ownership[y * SIZE + x];
         if (value === undefined || Math.abs(value) < 0.2) return null;
         const fill = value > 0 ? "#000" : "#fff";
         return (
@@ -50,6 +53,13 @@ export default function Board({
         <g key={i} stroke="#5a4318" strokeWidth={1}>
           <line x1={px(0)} y1={px(i)} x2={px(SIZE - 1)} y2={px(i)} />
           <line x1={px(i)} y1={px(0)} x2={px(i)} y2={px(SIZE - 1)} />
+        </g>
+      ))}
+      {LINES.map((i) => (
+        <g key={`label${i}`} fill="#5a4318" fontSize={13}
+           textAnchor="middle">
+          <text x={px(i)} y={px(SIZE - 1) + 26}>{GTP_COLS[i]}</text>
+          <text x={px(0) - 22} y={px(SIZE - 1 - i) + 4}>{i + 1}</text>
         </g>
       ))}
       {STAR_POINTS.map((sx) => STAR_POINTS.map((sy) => (
@@ -83,13 +93,14 @@ export default function Board({
       })}
       {pv?.map((vertex, i) => {
         const { x, y } = gtpToXy(vertex);
-        const isBlackStone = i % 2 === 0;
+        const isBlackStone = (i % 2 === 0) === (pvFirstColor === "b");
         return (
           <g key={`pv${i}`} opacity={0.75}>
             <circle cx={px(x)} cy={px(y)} r={CELL * 0.45}
                     fill={isBlackStone ? "#111" : "#fafafa"}
                     stroke="#2b7" strokeWidth={2} />
-            <text x={px(x)} y={px(y) + 5} textAnchor="middle" fontSize={14}
+            <text className="pv-num" x={px(x)} y={px(y) + 5}
+                  textAnchor="middle" fontSize={14}
                   fill={isBlackStone ? "#fff" : "#111"}>{i + 1}</text>
           </g>
         );

@@ -17,8 +17,21 @@ export default function Stats() {
 
   if (error) return <p className="error">{error}</p>;
   if (!rows) return <p>読み込み中…</p>;
-  if (rows.length === 0) return <p>まだ記録がありません。</p>;
+  if (rows.length === 0) {
+    return (
+      <div>
+        <h1>統計</h1>
+        <div className="empty-state">
+          <p>まだ記録がありません。</p>
+          <p>問題を打って感想戦まで進むと、テーマ別の成績がここに貯まります。</p>
+        </div>
+      </div>
+    );
+  }
   return (
+    <div>
+      <h1>統計</h1>
+      <p className="lede">テーマ別の成績です。平均損が大きい形があなたの弱点です。</p>
     <table>
       <thead>
         <tr><th>テーマ</th><th>場所</th><th>回数</th>
@@ -36,5 +49,6 @@ export default function Stats() {
         ))}
       </tbody>
     </table>
+    </div>
   );
 }

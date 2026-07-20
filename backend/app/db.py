@@ -149,6 +149,19 @@ def list_source_games(conn: sqlite3.Connection) -> list[dict]:
     return [dict(r) for r in rows]
 
 
+def list_sessions(conn: sqlite3.Connection) -> list[dict]:
+    rows = conn.execute(
+        """
+        SELECT s.id, s.problem_id, s.started_at, s.finished_at,
+               s.total_loss, s.verdict,
+               p.region, p.theme, p.difficulty, p.to_play
+        FROM sessions s JOIN problems p ON p.id = s.problem_id
+        ORDER BY s.id DESC
+        """
+    ).fetchall()
+    return [dict(r) for r in rows]
+
+
 def stats_by_theme(conn: sqlite3.Connection) -> list[dict]:
     rows = conn.execute(
         """
