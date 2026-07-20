@@ -1,0 +1,9 @@
+body { font-family: system-ui, sans-serif; margin: 1rem auto; max-width: 720px; padding: 0 1rem; }
+nav { margin-bottom: 1rem; }
+.error { color: #c00; }
+.toolbar { display: flex; gap: 0.5rem; align-items: center; flex-wrap: wrap; }
+.problems { list-style: none; padding: 0; display: grid; gap: 0.4rem; }
+li.selected { background: #ffe9c7; }
+table { border-collapse: collapse; }
+td, th { border: 1px solid #ccc; padding: 0.4rem 0.8rem; }
+label { display: block; margin: 0.3rem 0; }
