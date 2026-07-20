@@ -47,13 +47,14 @@ def collect_candidates(games: list[dict]) -> list[Candidate]:
 
 def select_frequent(candidates: list[Candidate], *, max_problems: int,
                     min_frequency: int = 2) -> list[Candidate]:
+    """頻出形(min_frequency 回以上出現)を優先し、枠が余れば単発候補で補充。"""
     groups: dict[str, list[Candidate]] = defaultdict(list)
     for candidate in candidates:
         groups[candidate.key].append(candidate)
-    frequent = [(len(group), group[0]) for group in groups.values()
-                if len(group) >= min_frequency]
-    frequent.sort(key=lambda pair: -pair[0])
-    return [candidate for _, candidate in frequent[:max_problems]]
+    ordered = sorted(groups.values(), key=len, reverse=True)
+    frequent = [g[0] for g in ordered if len(g) >= min_frequency]
+    singles = [g[0] for g in ordered if len(g) < min_frequency]
+    return (frequent + singles)[:max_problems]
 
 
 def infer_theme(stones: dict[tuple[int, int], str], region,

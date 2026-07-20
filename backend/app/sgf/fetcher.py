@@ -1,4 +1,9 @@
-"""OGS 公開 API から高段者の 19 路対局 SGF を取得する。"""
+"""OGS 公開 API から高段者の 19 路対局 SGF を取得する。
+
+OGS には全対局の一覧 API がないため、レート上位プレイヤーを列挙し、
+各プレイヤーの最近の対局から条件(19 路・レート対局・両者有段)を
+満たすものを集める。
+"""
 import logging
 import sqlite3
 
@@ -8,25 +13,53 @@ from app import db
 
 logger = logging.getLogger(__name__)
 
-MIN_RANKING = 37  # OGS ranking 37 = 8d 相当。高段者対局のみ採用
-_PAGE_SIZE = 50
+MIN_RANKING = 30  # OGS ranking 30 = 1d。上位レート勢の対局なので実質高段戦
+_TOP_PLAYERS = 20
+_GAMES_PER_PLAYER = 30
+
+
+def _is_strong_19x19(game: dict) -> bool:
+    if game.get("width", 0) != 19 or game.get("height", 0) != 19:
+        return False
+    if not game.get("ranked", False):
+        return False
+    players = game.get("players", {})
+    rankings = [players.get(side, {}).get("ranking") or 0
+                for side in ("black", "white")]
+    return min(rankings) >= MIN_RANKING
+
+
+def _fetch_top_player_ids(client: httpx.Client) -> list[int]:
+    res = client.get("/api/v1/players/", params={
+        "ordering": "-rating", "page_size": _TOP_PLAYERS,
+    })
+    res.raise_for_status()
+    return [p["id"] for p in res.json().get("results", [])
+            if (p.get("ranking") or 0) >= MIN_RANKING]
 
 
 def fetch_strong_game_ids(client: httpx.Client, *, limit: int) -> list[int]:
-    res = client.get("/api/v1/games/", params={
-        "width": 19, "height": 19, "ranked": "true",
-        "ordering": "-ended", "page_size": _PAGE_SIZE,
-    })
-    res.raise_for_status()
     ids: list[int] = []
-    for game in res.json().get("results", []):
-        players = game.get("players", {})
-        rankings = [players.get(side, {}).get("ranking") or 0
-                    for side in ("black", "white")]
-        if min(rankings) >= MIN_RANKING:
-            ids.append(game["id"])
+    seen: set[int] = set()
+    for player_id in _fetch_top_player_ids(client):
         if len(ids) >= limit:
             break
+        try:
+            res = client.get(f"/api/v1/players/{player_id}/games/", params={
+                "ordering": "-ended", "page_size": _GAMES_PER_PLAYER,
+            })
+            res.raise_for_status()
+        except httpx.HTTPError as exc:
+            logger.warning("failed to list games of player %s: %s",
+                           player_id, exc)
+            continue
+        for game in res.json().get("results", []):
+            if game["id"] in seen or not _is_strong_19x19(game):
+                continue
+            seen.add(game["id"])
+            ids.append(game["id"])
+            if len(ids) >= limit:
+                break
     return ids
 
 

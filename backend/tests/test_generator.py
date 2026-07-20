@@ -24,9 +24,11 @@ class StubEngine:
 
 
 def fight_game(shift: int = 0) -> str:
-    # 序盤はどの出題領域にも属さない中央ブロック(rows 6-8, cols 6-12)のユニーク座標
-    center = [(6 + i // 7, 6 + i % 7) for i in range(MIN_MOVE_INDEX)]
+    # 序盤は中央ブロックのユニーク座標 19 手 + 隅領域内の識別石 1 手。
+    # shift は出題局面(prefix)自体を変え、局所パターンキーを変える
+    center = [(6 + i // 7, 6 + i % 7) for i in range(MIN_MOVE_INDEX - 1)]
     opening = [gtp_from_rc(r, c) for r, c in center]
+    opening.append(gtp_from_rc(0, shift))  # 左下隅領域内: A1 / B1 / …
     cells = [(2, 2), (2, 3), (3, 2), (3, 3), (4, 2), (2, 4), (4, 4), (5, 3)]
     fight = [gtp_from_rc(r, c + shift) for r, c in cells]
     vertices = opening + fight
@@ -34,7 +36,7 @@ def fight_game(shift: int = 0) -> str:
     return sgf_from_moves(moves)
 
 
-def test_select_frequent_requires_min_frequency():
+def test_select_frequent_prefers_frequent_then_fills_with_singles():
     games = [
         {"id": 1, "source": "ogs", "external_id": "1", "sgf": fight_game(0)},
         {"id": 2, "source": "ogs", "external_id": "2", "sgf": fight_game(0)},
@@ -44,7 +46,13 @@ def test_select_frequent_requires_min_frequency():
     assert len(candidates) == 3
     picked = generator.select_frequent(candidates, max_problems=5,
                                        min_frequency=2)
-    assert len(picked) == 1  # shift=0 の形が 2 回出現、shift=1 は 1 回で落選
+    # 頻出形(shift=0, 2回出現)が先頭、単発(shift=1)は補充として採用
+    assert len(picked) == 2
+    assert picked[0].key != picked[1].key
+
+    limited = generator.select_frequent(candidates, max_problems=1,
+                                        min_frequency=2)
+    assert len(limited) == 1  # 上限内では頻出形のみ
 
 
 def test_collect_candidates_skips_broken_sgf():

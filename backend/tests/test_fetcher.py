@@ -3,12 +3,24 @@ import httpx
 from app import db
 from app.sgf import fetcher
 
-GAMES_PAGE = {
+PLAYERS_PAGE = {
     "results": [
-        {"id": 101, "players": {"black": {"ranking": 38},
-                                "white": {"ranking": 37}}},
-        {"id": 102, "players": {"black": {"ranking": 30},
-                                "white": {"ranking": 38}}},  # 弱い方が除外基準
+        {"id": 9001, "ranking": 38.2},
+        {"id": 9002, "ranking": 20.0},  # 段位不足で除外
+    ]
+}
+
+PLAYER_GAMES_PAGE = {
+    "results": [
+        {"id": 101, "width": 19, "height": 19, "ranked": True,
+         "players": {"black": {"ranking": 38.0},
+                     "white": {"ranking": 37.1}}},
+        {"id": 102, "width": 19, "height": 19, "ranked": True,
+         "players": {"black": {"ranking": 10.0},
+                     "white": {"ranking": 38.0}}},  # 弱い方が除外基準
+        {"id": 103, "width": 9, "height": 9, "ranked": True,
+         "players": {"black": {"ranking": 38.0},
+                     "white": {"ranking": 38.0}}},  # 9 路は除外
     ]
 }
 
@@ -18,26 +30,25 @@ def make_client(handler) -> httpx.Client:
                         base_url="https://online-go.com")
 
 
-def test_fetch_strong_game_ids_filters_by_rank():
-    def handler(request: httpx.Request) -> httpx.Response:
-        assert request.url.path == "/api/v1/games/"
-        return httpx.Response(200, json=GAMES_PAGE)
+def full_handler(request: httpx.Request) -> httpx.Response:
+    if request.url.path == "/api/v1/players/":
+        return httpx.Response(200, json=PLAYERS_PAGE)
+    if request.url.path == "/api/v1/players/9001/games/":
+        return httpx.Response(200, json=PLAYER_GAMES_PAGE)
+    if request.url.path == "/api/v1/games/101/sgf/":
+        return httpx.Response(200, text="(;GM[1]SZ[19];B[pd])")
+    return httpx.Response(404)
 
-    client = make_client(handler)
+
+def test_fetch_strong_game_ids_filters_by_rank_and_size():
+    client = make_client(full_handler)
     ids = fetcher.fetch_strong_game_ids(client, limit=10)
     assert ids == [101]
 
 
 def test_fetch_and_store_saves_sgf_and_skips_failures():
-    def handler(request: httpx.Request) -> httpx.Response:
-        if request.url.path == "/api/v1/games/":
-            return httpx.Response(200, json=GAMES_PAGE)
-        if request.url.path == "/api/v1/games/101/sgf/":
-            return httpx.Response(200, text="(;GM[1]SZ[19];B[pd])")
-        return httpx.Response(404)
-
     conn = db.get_conn(":memory:")
-    client = make_client(handler)
+    client = make_client(full_handler)
     stored = fetcher.fetch_and_store(conn, client, limit=10)
     assert stored == 1
     games = db.list_source_games(conn)
