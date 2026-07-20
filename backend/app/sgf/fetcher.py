@@ -15,9 +15,9 @@ logger = logging.getLogger(__name__)
 
 MIN_RANKING = 30  # OGS ranking 30 = 1d。上位レート勢の対局なので実質高段戦
 _PLAYERS_PAGE_SIZE = 100
-_MAX_PLAYER_PAGES = 5      # レート上位 500 人まで走査
+_MAX_PLAYER_PAGES = 20     # レート上位 2000 人まで走査
 _GAMES_PAGE_SIZE = 50
-_MAX_PAGES_PER_PLAYER = 6  # 1 人あたり最大 300 対局まで遡る
+_MAX_PAGES_PER_PLAYER = 10 # 1 人あたり最大 500 対局まで遡る
 
 
 def _is_strong_19x19(game: dict) -> bool:

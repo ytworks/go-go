@@ -47,11 +47,24 @@ def test_list_and_get_problems():
     pid = seed_problem(client)
     listed = client.get("/api/problems").json()
     assert listed["success"] is True
-    assert listed["data"][0]["id"] == pid
-    assert listed["data"][0]["analysis"]["score_lead"] == 2.0
+    assert listed["data"]["total"] == 1
+    assert listed["data"]["items"][0]["id"] == pid
+    assert listed["data"]["items"][0]["analysis"]["score_lead"] == 2.0
     missing = client.get("/api/problems/999")
     assert missing.status_code == 404
     assert missing.json()["success"] is False
+
+
+def test_list_problems_paging_params():
+    client = setup_app()
+    for _ in range(3):
+        seed_problem(client)
+    res = client.get("/api/problems?limit=2&offset=2").json()
+    assert res["data"]["total"] == 3
+    assert len(res["data"]["items"]) == 1
+    # seed_problem は difficulty 2.0 → medium 帯
+    assert client.get("/api/problems?band=medium").json()["data"]["total"] == 3
+    assert client.get("/api/problems?band=hard").json()["data"]["total"] == 0
 
 
 def test_session_flow_start_state_move_finish_review():

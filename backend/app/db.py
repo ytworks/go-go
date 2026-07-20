@@ -67,18 +67,50 @@ def insert_problem(conn: sqlite3.Connection, *, sgf: str, region: str,
     return cur.lastrowid
 
 
-def list_problems(conn: sqlite3.Connection, *, theme: str | None = None,
-                  region: str | None = None) -> list[dict]:
-    query = "SELECT * FROM problems WHERE 1=1"
+# 難易度帯(急所の鋭さ): easy = ゆるい / medium / hard = 一手違いが大きい
+_BAND_RANGES = {"easy": (None, 1.0), "medium": (1.0, 2.5),
+                "hard": (2.5, None)}
+
+
+def _problem_filters(theme: str | None, region: str | None,
+                     band: str | None) -> tuple[str, list]:
+    clause = " WHERE 1=1"
     params: list = []
     if theme is not None:
-        query += " AND theme = ?"
+        clause += " AND theme = ?"
         params.append(theme)
     if region is not None:
-        query += " AND region = ?"
+        clause += " AND region = ?"
         params.append(region)
-    query += " ORDER BY difficulty DESC, id"
+    if band in _BAND_RANGES:
+        low, high = _BAND_RANGES[band]
+        if low is not None:
+            clause += " AND difficulty >= ?"
+            params.append(low)
+        if high is not None:
+            clause += " AND difficulty < ?"
+            params.append(high)
+    return clause, params
+
+
+def list_problems(conn: sqlite3.Connection, *, theme: str | None = None,
+                  region: str | None = None, band: str | None = None,
+                  limit: int | None = None, offset: int = 0) -> list[dict]:
+    clause, params = _problem_filters(theme, region, band)
+    query = f"SELECT * FROM problems{clause} ORDER BY difficulty DESC, id"
+    if limit is not None:
+        query += " LIMIT ? OFFSET ?"
+        params.extend([limit, offset])
     return [dict(r) for r in conn.execute(query, params).fetchall()]
+
+
+def count_problems(conn: sqlite3.Connection, *, theme: str | None = None,
+                   region: str | None = None,
+                   band: str | None = None) -> int:
+    clause, params = _problem_filters(theme, region, band)
+    row = conn.execute(f"SELECT COUNT(*) FROM problems{clause}",
+                       params).fetchone()
+    return row[0]
 
 
 def get_problem(conn: sqlite3.Connection, problem_id: int) -> dict | None:

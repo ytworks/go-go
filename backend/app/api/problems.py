@@ -28,10 +28,15 @@ def _public_problem(row: dict) -> dict:
 
 @router.get("/api/problems")
 def list_problems(request: Request, theme: str | None = None,
-                  region: str | None = None) -> dict:
-    rows = db.list_problems(request.app.state.conn, theme=theme,
-                            region=region)
-    return ok([_public_problem(r) for r in rows])
+                  region: str | None = None, band: str | None = None,
+                  limit: int = 24, offset: int = 0) -> dict:
+    conn = request.app.state.conn
+    limit = max(1, min(limit, 100))
+    rows = db.list_problems(conn, theme=theme, region=region, band=band,
+                            limit=limit, offset=max(offset, 0))
+    total = db.count_problems(conn, theme=theme, region=region, band=band)
+    return ok({"items": [_public_problem(r) for r in rows],
+               "total": total, "limit": limit, "offset": offset})
 
 
 @router.get("/api/problems/generate/status")

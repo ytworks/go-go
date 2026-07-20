@@ -91,3 +91,10 @@ export interface GenerationStatus {
   stored: number | null;
   error: string | null;
 }
+
+export interface ProblemPage {
+  items: Problem[];
+  total: number;
+  limit: number;
+  offset: number;
+}

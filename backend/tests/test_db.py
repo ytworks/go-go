@@ -57,6 +57,26 @@ def test_insert_source_game_rejects_duplicates():
     assert dup is None
 
 
+def test_list_problems_supports_paging_and_difficulty_band():
+    conn = make_conn()
+    for i, diff in enumerate([0.5, 1.5, 3.0, 2.0, 0.2]):
+        db.insert_problem(conn, sgf="(;)", region="corner",
+                          region_coords="0,0,8,8", to_play="b",
+                          theme="attack", difficulty=diff,
+                          analysis_json="{}", source_meta=f'{{"i":{i}}}')
+    assert db.count_problems(conn) == 5
+    page1 = db.list_problems(conn, limit=2, offset=0)
+    page2 = db.list_problems(conn, limit=2, offset=2)
+    assert len(page1) == 2 and len(page2) == 2
+    assert page1[0]["id"] != page2[0]["id"]
+    # 難易度帯: easy(<1.0) / medium(1.0-2.5未満) / hard(>=2.5)
+    assert db.count_problems(conn, band="easy") == 2
+    assert db.count_problems(conn, band="medium") == 2
+    assert db.count_problems(conn, band="hard") == 1
+    hard = db.list_problems(conn, band="hard")
+    assert hard[0]["difficulty"] == 3.0
+
+
 def test_list_sessions_returns_history_with_problem_info():
     conn = make_conn()
     pid = db.insert_problem(conn, sgf="(;)", region="corner", region_coords="0,0,8,8",
