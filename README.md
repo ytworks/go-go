@@ -21,4 +21,9 @@
 
     cd backend && python -m pytest tests/ --cov=app   # backend テスト
     cd frontend && npm test                            # frontend テスト
-    cd e2e && npx playwright test                      # E2E(compose 起動が前提)
+
+E2E(`docker compose up -d` で起動しておくこと):
+
+    docker compose cp e2e/seed.py backend:/tmp/seed.py
+    docker compose exec -e PYTHONPATH=/app backend python /tmp/seed.py
+    cd e2e && npx playwright test
