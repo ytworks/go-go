@@ -129,14 +129,16 @@ export default function Review() {
 
   return (
     <div>
-      <h1>感想戦 — セッション #{data.session.id}</h1>
-      {data.session.verdict && data.session.total_loss !== null && (
-        <p className="result-line">
-          結果: <strong>{VERDICT_LABEL[data.session.verdict] ??
-            data.session.verdict}</strong>
-          (あなたの合計損 {data.session.total_loss.toFixed(1)} 目)
-        </p>
-      )}
+      <div className="page-head">
+        <h1>感想戦 — セッション #{data.session.id}</h1>
+        {data.session.verdict && data.session.total_loss !== null && (
+          <p className="result-line">
+            結果: <strong>{VERDICT_LABEL[data.session.verdict] ??
+              data.session.verdict}</strong>
+            (あなたの合計損 {data.session.total_loss.toFixed(1)} 目)
+          </p>
+        )}
+      </div>
       <div className="review-layout">
         <div>
           <Board stones={stones} highlightRect={rect}
@@ -179,7 +181,7 @@ export default function Review() {
             </label>
           </div>
         </div>
-        <div>
+        <div className="review-side">
           {selectedMove ? (
             <div className="move-card">
               <strong>第 {index} 手 —
@@ -215,14 +217,14 @@ export default function Review() {
               </li>
             ))}
           </ol>
+          <div className="toolbar">
+            <button className="primary" onClick={nextRandom}>
+              次のランダム問題へ
+            </button>
+            <button onClick={retry}>もう一度打つ</button>
+            <Link to="/">一覧へ</Link>
+          </div>
         </div>
-      </div>
-      <div className="toolbar">
-        <button className="primary" onClick={nextRandom}>
-          次のランダム問題へ
-        </button>
-        <button onClick={retry}>もう一度この問題を打つ</button>
-        <Link to="/">一覧へ戻る</Link>
       </div>
     </div>
   );

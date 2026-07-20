@@ -9,7 +9,7 @@ test("問題選択 → 攻防 → 感想戦", async ({ page }) => {
   await expect(page.getByRole("heading", { name: /攻防練習/ })).toBeVisible();
 
   // 練習中は評価が表示されないことを確認
-  await expect(page.getByText(/評価は表示されません/)).toBeVisible();
+  await expect(page.getByText(/評価は決着後の感想戦で/)).toBeVisible();
 
   // 空点に着手(B2 = 出題領域内の空点)。KataGo の応手で 2 手進む
   await page.locator('[data-vertex="B2"]').click();
