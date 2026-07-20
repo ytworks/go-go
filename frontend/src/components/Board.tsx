@@ -54,7 +54,7 @@ export default function Board({
 
   return (
     <svg viewBox={`0 0 ${BOARD_PX} ${BOARD_PX}`} className="board"
-         style={{ maxWidth: 640, width: "100%", background: "#e3b96f" }}>
+         style={{ background: "#e3b96f" }}>
       {ownership && LINES.map((y) => LINES.map((x) => {
         {/* KataGo の ownership は左上(表示 y=0)起点の row-major */}
         const value = ownership[y * SIZE + x];

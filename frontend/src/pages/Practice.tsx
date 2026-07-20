@@ -89,13 +89,15 @@ export default function Practice() {
     [number, number, number, number];
   return (
     <div>
-      <h1>攻防練習 — {problem.region === "corner" ? "隅" : "辺"}の
-        {problem.theme === "attack" ? "攻め" : "守り"}
-        ({problem.to_play === "b" ? "黒番" : "白番"})</h1>
-      <p className="play-note">
-        赤枠の{problem.region === "corner" ? "隅" : "辺"}で攻防してください。
-        評価は表示されません — 決着後の感想戦で確認できます。
-      </p>
+      <div className="page-head">
+        <h1>攻防練習 — {problem.region === "corner" ? "隅" : "辺"}の
+          {problem.theme === "attack" ? "攻め" : "守り"}
+          ({problem.to_play === "b" ? "黒番" : "白番"})</h1>
+        <p className="play-note">
+          赤枠の{problem.region === "corner" ? "隅" : "辺"}で攻防。
+          評価は決着後の感想戦で確認できます。
+        </p>
+      </div>
       {playError && <p className="error">{playError}</p>}
       <Board stones={stones} highlightRect={rect} lastMove={lastMove}
              onPlay={busy ? undefined : play} />

@@ -26,14 +26,14 @@ body {
   line-height: 1.7;
 }
 
-#root { max-width: 980px; margin: 0 auto; padding: 0 1.25rem 4rem; }
+#root { max-width: 1380px; margin: 0 auto; padding: 0 1.25rem 2.5rem; }
 
 /* ---- ヘッダー ---- */
 .site-header {
   display: flex; align-items: center; gap: 0.9rem;
-  padding: 1.1rem 0 0.9rem;
+  padding: 0.7rem 0 0.6rem;
   border-bottom: 1px solid var(--keisen);
-  margin-bottom: 1.8rem;
+  margin-bottom: 1.1rem;
 }
 .hanko {
   width: 2.4rem; height: 2.4rem; flex: none;
@@ -53,9 +53,14 @@ body {
 
 h1 {
   font-family: var(--font-display); font-weight: 600;
-  font-size: 1.45rem; letter-spacing: 0.02em;
+  font-size: 1.3rem; letter-spacing: 0.02em;
   margin: 0 0 0.4rem;
 }
+.page-head {
+  display: flex; align-items: baseline; gap: 1rem; flex-wrap: wrap;
+  margin-bottom: 0.5rem;
+}
+.page-head h1, .page-head .result-line, .page-head .play-note { margin: 0; }
 .lede { color: var(--usuzumi); font-size: 0.88rem; margin: 0 0 1.4rem; }
 
 a { color: var(--ai); }
@@ -89,6 +94,7 @@ select {
   display: flex; gap: 0.8rem; align-items: center; flex-wrap: wrap;
   margin: 1rem 0;
 }
+.review-side .toolbar { margin: 0.2rem 0 0; }
 
 /* ---- 問題カード ---- */
 .problems {
@@ -125,7 +131,12 @@ select {
 }
 
 /* ---- 練習・感想戦 ---- */
-.board { border-radius: 8px; box-shadow: 0 2px 10px rgba(33, 29, 24, 0.15); }
+.board {
+  border-radius: 8px; box-shadow: 0 2px 10px rgba(33, 29, 24, 0.15);
+  display: block; width: 100%; height: auto;
+  /* 盤は縦方向にも収める: ビューポート高からヘッダー・操作列ぶんを引いた高さまで */
+  max-width: min(100%, calc(100vh - 215px));
+}
 
 .play-note { color: var(--usuzumi); font-size: 0.85rem; margin: 0 0 1rem; }
 
@@ -146,22 +157,35 @@ select {
 }
 
 .board-nav {
-  display: flex; gap: 0.4rem; align-items: center; margin: 0.7rem 0;
+  display: flex; gap: 0.4rem; align-items: center; margin: 0.5rem 0 0.3rem;
 }
 .board-nav button { padding: 0.3rem 0.7rem; }
 .thinking-quiet { color: var(--usuzumi); font-size: 0.75rem; }
 
 .move-card {
   background: var(--washi-raised); border: 1px solid var(--keisen);
-  border-radius: 8px; padding: 0.8rem 1rem; margin-bottom: 0.9rem;
+  border-radius: 8px; padding: 0.6rem 0.9rem; margin-bottom: 0.9rem;
 }
+.review-side .move-card { margin-bottom: 0; }
 .move-card strong { font-family: var(--font-display); }
 .move-card .loss-badge { margin-left: 0.6rem; }
 .move-card p { margin: 0.4rem 0 0; font-size: 0.85rem; }
 
 .review-layout { display: grid; gap: 1.4rem; grid-template-columns: 1fr; }
 @media (min-width: 860px) {
-  .review-layout { grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr); }
+  .review-layout {
+    grid-template-columns: minmax(0, auto) minmax(320px, 1fr);
+    align-items: start;
+  }
+  /* 右カラムは画面内に固定し、手順リストだけを内部スクロールにする */
+  .review-side {
+    display: flex; flex-direction: column; gap: 0.6rem;
+    max-height: calc(100vh - 175px); min-height: 320px;
+  }
+  .review-side .move-list {
+    overflow-y: auto; flex: 1; min-height: 0; margin: 0;
+    border-top: 1px solid var(--keisen); padding-top: 0.3rem;
+  }
 }
 .result-line { margin: 0 0 1rem; }
 .result-line strong { font-family: var(--font-display); }
