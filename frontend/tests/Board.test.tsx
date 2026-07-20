@@ -31,6 +31,17 @@ describe("Board", () => {
     expect(onPlay).not.toHaveBeenCalled();
   });
 
+  it("renders move numbers on stones when provided", () => {
+    const { container } = render(
+      <Board stones={[{ vertex: "C3", color: "b" },
+                      { vertex: "D4", color: "w" }]}
+             moveNumbers={{ C3: 1, D4: 2 }} />,
+    );
+    const nums = [...container.querySelectorAll("text.move-number")]
+      .map((t) => t.textContent);
+    expect(nums).toEqual(["1", "2"]);
+  });
+
   it("renders candidate marks with loss labels", () => {
     const { container } = render(
       <Board stones={[]} candidates={[

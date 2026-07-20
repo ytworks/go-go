@@ -1,11 +1,11 @@
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import { apiGet, apiPost } from "../api/client";
 import Board from "../components/Board";
 import ScoreGraph from "../components/ScoreGraph";
 import { boardFromMoves } from "../go";
 import { movesFromSgf } from "../sgf";
-import type { ProblemAnalysis, ReviewData, SessionStart } from "../types";
+import type { Problem, ProblemAnalysis, ReviewData, SessionStart } from "../types";
 
 const VERDICT_LABEL: Record<string, string> = {
   best: "最善", ok: "許容", bad: "失敗",
@@ -33,6 +33,21 @@ export default function Review() {
       .catch((e) => setError(e instanceof Error ? e.message : String(e)));
   }, [sessionId]);
 
+  const total = data?.moves.length ?? 0;
+  const step = useCallback((delta: number) => {
+    setIndex((i) => Math.min(Math.max(i + delta, 0), total));
+  }, [total]);
+
+  // ← → キーで局面を移動
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "ArrowLeft") { e.preventDefault(); step(-1); }
+      if (e.key === "ArrowRight") { e.preventDefault(); step(1); }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [step]);
+
   const baseMoves = useMemo(
     () => (data ? movesFromSgf(data.problem.sgf) : []), [data]);
   if (error) return <p className="error">{error}</p>;
@@ -45,6 +60,10 @@ export default function Review() {
   }));
   const visible = [...baseMoves, ...sessionPlies.slice(0, index)];
   const stones = boardFromMoves(visible);  // アゲハマを正しく除去して再現
+  const moveNumbers = Object.fromEntries(
+    sessionPlies.slice(0, index)
+      .map((p, i) => [p.vertex, i + 1] as const)
+      .filter(([vertex]) => vertex !== "pass"));
 
   // i 手目(1-indexed)を打つ「前」の解析 = 最善手比較の根拠
   const prevAnalysis = (i: number): ProblemAnalysis =>
@@ -93,6 +112,21 @@ export default function Review() {
     }
   };
 
+  const nextRandom = async () => {
+    try {
+      const problem = await apiGet<Problem>(
+        `/api/problems/random?exclude=${data.problem.id}`);
+      const started = await apiPost<SessionStart>("/api/sessions",
+        { problem_id: problem.id });
+      navigate(`/practice/${started.session_id}`);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : String(e));
+    }
+  };
+
+  const bestOfPrev = selectedMove
+    ? prevAnalysis(index).candidates[0]?.move : undefined;
+
   return (
     <div>
       <h1>感想戦 — セッション #{data.session.id}</h1>
@@ -111,7 +145,22 @@ export default function Review() {
                  pv={showPv && index > 0 ? bestPv.slice(0, 5) : undefined}
                  pvFirstColor={index > 0 ? sessionPlies[index - 1].color : "b"}
                  candidates={showCandidates ? candidateMarks : undefined}
+                 moveNumbers={moveNumbers}
                  ownership={showOwnership && ownership ? ownership : undefined} />
+          <div className="board-nav">
+            <button onClick={() => setIndex(0)} disabled={index === 0}
+                    aria-label="出題図へ">⏮</button>
+            <button onClick={() => step(-1)} disabled={index === 0}
+                    aria-label="1手戻る">◀</button>
+            <span className="move-counter">
+              {index === 0 ? "出題図" : `第 ${index} 手`} / {total} 手
+            </span>
+            <button onClick={() => step(1)} disabled={index >= total}
+                    aria-label="1手進む">▶</button>
+            <button onClick={() => setIndex(total)} disabled={index >= total}
+                    aria-label="最終図へ">⏭</button>
+            <span className="thinking-quiet">←→キーでも動かせます</span>
+          </div>
           <div>
             <label>
               <input type="checkbox" checked={showCandidates}
@@ -129,12 +178,29 @@ export default function Review() {
               地の帰属を表示
             </label>
           </div>
-          <p className="play-note">
-            候補の数字は手番側から見た最善比の損(目)。緑=ほぼ最善、
-            琥珀=一考、朱=損な手。
-          </p>
         </div>
         <div>
+          {selectedMove ? (
+            <div className="move-card">
+              <strong>第 {index} 手 —
+                {selectedMove.player === "user" ? " あなた" : " KataGo"}の
+                {selectedMove.move}</strong>
+              <span className={lossBadgeClass(selectedMove.point_loss)}>
+                損 {selectedMove.point_loss.toFixed(1)} 目
+              </span>
+              {selectedMove.player === "user" &&
+                selectedMove.point_loss >= 1 && bestOfPrev && (
+                <p>この局面の最善は <strong>{bestOfPrev}</strong> でした。
+                  「読み筋を表示」で進行を確認できます。</p>
+              )}
+            </div>
+          ) : (
+            <div className="move-card">
+              <strong>出題図</strong>
+              <p>盤上の色付き数字が候補手です(数字は最善比の損)。
+                緑がこの局面の急所です。</p>
+            </div>
+          )}
           <ScoreGraph points={points} selected={index} onSelect={setIndex} />
           <ol className="move-list">
             {data.moves.map((m, i) => (
@@ -146,20 +212,16 @@ export default function Review() {
                 <span className={lossBadgeClass(m.point_loss)}>
                   損 {m.point_loss.toFixed(1)} 目
                 </span>
-                {m.player === "user" && m.point_loss >= 1 && (
-                  <span>
-                    (最善は {prevAnalysis(i + 1).candidates[0]?.move ?? "—"})
-                  </span>
-                )}
               </li>
             ))}
           </ol>
         </div>
       </div>
       <div className="toolbar">
-        <button className="primary" onClick={retry}>
-          もう一度この問題を打つ
+        <button className="primary" onClick={nextRandom}>
+          次のランダム問題へ
         </button>
+        <button onClick={retry}>もう一度この問題を打つ</button>
         <Link to="/">一覧へ戻る</Link>
       </div>
     </div>

@@ -145,6 +145,20 @@ select {
   .problem-card { transition: none; }
 }
 
+.board-nav {
+  display: flex; gap: 0.4rem; align-items: center; margin: 0.7rem 0;
+}
+.board-nav button { padding: 0.3rem 0.7rem; }
+.thinking-quiet { color: var(--usuzumi); font-size: 0.75rem; }
+
+.move-card {
+  background: var(--washi-raised); border: 1px solid var(--keisen);
+  border-radius: 8px; padding: 0.8rem 1rem; margin-bottom: 0.9rem;
+}
+.move-card strong { font-family: var(--font-display); }
+.move-card .loss-badge { margin-left: 0.6rem; }
+.move-card p { margin: 0.4rem 0 0; font-size: 0.85rem; }
+
 .review-layout { display: grid; gap: 1.4rem; grid-template-columns: 1fr; }
 @media (min-width: 860px) {
   .review-layout { grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr); }

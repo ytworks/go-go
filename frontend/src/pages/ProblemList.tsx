@@ -77,6 +77,15 @@ export default function ProblemList() {
     }
   };
 
+  const startRandom = async () => {
+    try {
+      const problem = await apiGet<Problem>("/api/problems/random");
+      await start(problem.id);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : String(e));
+    }
+  };
+
   const rectOf = (p: Problem) =>
     p.region_coords.split(",").map(Number) as [number, number, number, number];
 
@@ -100,8 +109,10 @@ export default function ProblemList() {
           <option value="corner">隅</option>
           <option value="side">辺</option>
         </select>
-        <button className="primary" onClick={generate}
-                disabled={status?.running ?? false}>
+        <button className="primary" onClick={startRandom}>
+          ランダムに出題
+        </button>
+        <button onClick={generate} disabled={status?.running ?? false}>
           {status?.running ? "生成中…" : "棋譜から問題をつくる"}
         </button>
         {status && !status.running && status.stored !== null &&

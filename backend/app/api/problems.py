@@ -1,5 +1,6 @@
 """問題 API。"""
 import json
+import random
 import threading
 
 import httpx
@@ -36,6 +37,16 @@ def list_problems(request: Request, theme: str | None = None,
 @router.get("/api/problems/generate/status")
 def generate_status(request: Request) -> dict:
     return ok(dict(request.app.state.generation))
+
+
+@router.get("/api/problems/random")
+def random_problem(request: Request, exclude: int | None = None):
+    """ランダム出題(連続モード用)。exclude は直前の問題の除外に使う。"""
+    rows = db.list_problems(request.app.state.conn)
+    if not rows:
+        return JSONResponse(err("問題がありません"), status_code=404)
+    pool = [r for r in rows if r["id"] != exclude] or rows
+    return ok(_public_problem(random.choice(pool)))
 
 
 @router.get("/api/problems/{problem_id}")

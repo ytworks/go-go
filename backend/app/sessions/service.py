@@ -19,6 +19,7 @@ MAX_PLIES = 24
 MIN_PLIES_FOR_SETTLE = 10  # これ未満の手数では決着判定しない(練習量の確保)
 SETTLED_THRESHOLD = 0.1
 DEFAULT_RANDOMNESS = 0.3  # 応手候補として許容する最善からの目数差
+REPLY_LOCAL_TOLERANCE = 1.0  # 出題領域内の応手を優先する際に許容する目数損
 
 PROBLEM_PUBLIC_KEYS = ("id", "sgf", "to_play", "region", "region_coords",
                        "theme", "difficulty")
@@ -166,7 +167,8 @@ class PracticeService:
                        analysis_json=_snapshot(after_user))
 
         engine_move, last_analysis, moves_after_engine = self._engine_reply(
-            session_id, moves_after_user, after_user, move_number)
+            session_id, moves_after_user, after_user, move_number,
+            problem["region_coords"])
 
         finished, result = self._maybe_finish(
             session_id, prev, last_analysis, problem["region_coords"],
@@ -178,19 +180,42 @@ class PracticeService:
             "result": result,
         }
 
-    def _pick_engine_move(self, after_user: Analysis,
-                          engine_color: str) -> str:
-        """最善±弱ランダム性で応手を選ぶ(閾値は目数)。"""
+    def _pick_engine_move(self, after_user: Analysis, engine_color: str,
+                          region_coords: str) -> str:
+        """応手を選ぶ。
+
+        問題の意図(その隅/辺の攻防)に付き合うため、許容損
+        (REPLY_LOCAL_TOLERANCE)以内の出題領域内の手を優先する。
+        領域内に妥当な手が無ければ全局最善に従う(手抜きが正しい局面)。
+        いずれもプール内では最善±randomness からランダムに選ぶ。
+        """
         best = after_user.candidates[0]
+
         def loss_of(c) -> float:
             return (best.score_lead - c.score_lead if engine_color == "b"
                     else c.score_lead - best.score_lead)
-        eligible = [c.move for c in after_user.candidates
-                    if loss_of(c) <= self._randomness + 1e-9]
+
+        rect = tuple(int(x) for x in region_coords.split(","))
+        c0, r0, c1, r1 = rect
+
+        def in_region(move: str) -> bool:
+            if move == "pass":
+                return False
+            row, col = rc_from_gtp(move)
+            return r0 <= row <= r1 and c0 <= col <= c1
+
+        local = [c for c in after_user.candidates
+                 if in_region(c.move)
+                 and loss_of(c) <= REPLY_LOCAL_TOLERANCE + 1e-9]
+        pool = local if local else list(after_user.candidates)
+        floor = min(loss_of(c) for c in pool)
+        eligible = [c.move for c in pool
+                    if loss_of(c) <= floor + self._randomness + 1e-9]
         return self._rng.choice(eligible)
 
     def _engine_reply(self, session_id: int, moves: list,
-                      after_user: Analysis, move_number: int):
+                      after_user: Analysis, move_number: int,
+                      region_coords: str):
         """応手を必ず 1 手記録する(候補なし・解析失敗でもパリティを守る)。"""
         engine_color = _other(moves[-1][0])
         if not after_user.candidates:
@@ -202,7 +227,8 @@ class PracticeService:
                            analysis_json=_snapshot(after_user))
             return engine_vertex, after_user, moves_after
 
-        engine_vertex = self._pick_engine_move(after_user, engine_color)
+        engine_vertex = self._pick_engine_move(after_user, engine_color,
+                                               region_coords)
         moves_after = moves + [(engine_color, engine_vertex)]
         try:
             after_engine = self._engine.analyze(

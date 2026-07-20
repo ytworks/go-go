@@ -32,6 +32,8 @@ export interface BoardProps {
   pvFirstColor?: "b" | "w";
   /** 候補手マーク(検討モード用) */
   candidates?: CandidateMark[];
+  /** 石に重ねる手数番号(検討モード用)。vertex → 手数 */
+  moveNumbers?: Record<string, number>;
   ownership?: number[];
   onPlay?: (vertex: string) => void;
 }
@@ -46,7 +48,7 @@ const LINES = Array.from({ length: SIZE }, (_, i) => i);
 
 export default function Board({
   stones, lastMove, highlightRect, pv, pvFirstColor = "b", candidates,
-  ownership, onPlay,
+  moveNumbers, ownership, onPlay,
 }: BoardProps) {
   const occupied = new Set(stones.map((s) => s.vertex));
 
@@ -94,12 +96,18 @@ export default function Board({
       })()}
       {stones.map(({ vertex, color }) => {
         const { x, y } = gtpToXy(vertex);
+        const number = moveNumbers?.[vertex];
         return (
           <g key={vertex}>
             <circle className="stone" cx={px(x)} cy={px(y)} r={CELL * 0.47}
                     fill={color === "b" ? "#111" : "#fafafa"}
                     stroke="#333" strokeWidth={1} />
-            {vertex === lastMove && (
+            {number !== undefined && (
+              <text className="move-number" x={px(x)} y={px(y) + 4.5}
+                    textAnchor="middle" fontSize={12}
+                    fill={color === "b" ? "#fff" : "#111"}>{number}</text>
+            )}
+            {number === undefined && vertex === lastMove && (
               <circle cx={px(x)} cy={px(y)} r={CELL * 0.2} fill="none"
                       stroke={color === "b" ? "#fff" : "#111"} strokeWidth={2} />
             )}

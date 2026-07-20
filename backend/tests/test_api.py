@@ -85,6 +85,20 @@ def test_session_flow_start_state_move_finish_review():
     assert "point_loss" in review["data"]["moves"][0]
 
 
+def test_random_problem_endpoint():
+    client = setup_app()
+    pid = seed_problem(client)
+    res = client.get("/api/problems/random").json()
+    assert res["success"] is True
+    assert res["data"]["id"] == pid
+    # exclude で唯一の問題を除外しても、他が無ければその問題を返す(空よりまし)
+    res2 = client.get(f"/api/problems/random?exclude={pid}").json()
+    assert res2["data"]["id"] == pid
+    # 問題ゼロなら 404
+    empty = setup_app()
+    assert empty.get("/api/problems/random").status_code == 404
+
+
 def test_session_history_endpoint_lists_sessions():
     client = setup_app()
     pid = seed_problem(client)

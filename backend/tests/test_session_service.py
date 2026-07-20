@@ -250,6 +250,41 @@ def test_engine_reply_analysis_failure_still_records_engine_move():
         ("user", "C3"), ("engine", "D5")]
 
 
+def test_engine_reply_prefers_moves_inside_problem_region():
+    # 全局最善が領域外(T19)でも、許容損以内の領域内候補(C4)で応じる
+    conn = db.get_conn(":memory:")
+    pid = make_problem(conn)  # region 0,0,8,8 / to_play b → 応手は白
+    candidates = (
+        MoveCandidate("T19", 1.0, 0.55, 50, ("T19",)),  # 全局最善(領域外)
+        MoveCandidate("C4", 1.6, 0.54, 30, ("C4",)),    # 領域内 0.6 目損
+        MoveCandidate("A19", 1.7, 0.53, 10, ("A19",)),  # 領域外
+    )
+    analysis = Analysis(score_lead=1.0, winrate=0.55, candidates=candidates,
+                        ownership=FLAT_OWNERSHIP)
+    engine = ScriptedEngine([analysis, make_analysis(1.6, "C5")])
+    service = PracticeService(conn, engine, randomness=0.0)
+    sid = service.start(pid)["session_id"]
+    result = service.play_move(sid, "C3")
+    assert result["engine_move"] == "C4"
+
+
+def test_engine_reply_falls_back_to_global_best_when_local_too_costly():
+    # 領域内候補の損が大きすぎる場合は全局最善で応じる(無理な付き合いはしない)
+    conn = db.get_conn(":memory:")
+    pid = make_problem(conn)
+    candidates = (
+        MoveCandidate("T19", 1.0, 0.55, 50, ("T19",)),  # 全局最善(領域外)
+        MoveCandidate("C4", 4.5, 0.4, 5, ("C4",)),      # 領域内だが 3.5 目損
+    )
+    analysis = Analysis(score_lead=1.0, winrate=0.55, candidates=candidates,
+                        ownership=FLAT_OWNERSHIP)
+    engine = ScriptedEngine([analysis, make_analysis(1.0, "C5")])
+    service = PracticeService(conn, engine, randomness=0.0)
+    sid = service.start(pid)["session_id"]
+    result = service.play_move(sid, "C3")
+    assert result["engine_move"] == "T19"
+
+
 def test_engine_reply_randomness_picks_within_threshold():
     class PickLast:
         def choice(self, seq):
