@@ -1,0 +1,13 @@
+services:
+  backend:
+    build: ./backend
+    ports:
+      - "8000:8000"
+    volumes:
+      - gogo-data:/data
+    environment:
+      DB_PATH: /data/gogo.db
+      KATAGO_VISITS: "50"
+
+volumes:
+  gogo-data:
