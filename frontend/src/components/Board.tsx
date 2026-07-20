@@ -1,0 +1,110 @@
+const SIZE = 19;
+const CELL = 30;
+const MARGIN = 40;
+const BOARD_PX = MARGIN * 2 + CELL * (SIZE - 1);
+const GTP_COLS = "ABCDEFGHJKLMNOPQRST";
+const STAR_POINTS = [3, 9, 15];
+
+export function gtpToXy(vertex: string): { x: number; y: number } {
+  const x = GTP_COLS.indexOf(vertex[0].toUpperCase());
+  const row = parseInt(vertex.slice(1), 10) - 1;
+  return { x, y: SIZE - 1 - row };
+}
+
+export function xyToGtp(x: number, y: number): string {
+  return `${GTP_COLS[x]}${SIZE - y}`;
+}
+
+const px = (n: number) => MARGIN + n * CELL;
+
+export interface BoardProps {
+  stones: { vertex: string; color: "b" | "w" }[];
+  lastMove?: string;
+  highlightRect?: [number, number, number, number];
+  pv?: string[];
+  ownership?: number[];
+  onPlay?: (vertex: string) => void;
+}
+
+const LINES = Array.from({ length: SIZE }, (_, i) => i);
+
+export default function Board({
+  stones, lastMove, highlightRect, pv, ownership, onPlay,
+}: BoardProps) {
+  const occupied = new Set(stones.map((s) => s.vertex));
+
+  return (
+    <svg viewBox={`0 0 ${BOARD_PX} ${BOARD_PX}`} className="board"
+         style={{ maxWidth: 640, width: "100%", background: "#e3b96f" }}>
+      {ownership && LINES.map((y) => LINES.map((x) => {
+        const value = ownership[(SIZE - 1 - y) * SIZE + x];
+        if (value === undefined || Math.abs(value) < 0.2) return null;
+        const fill = value > 0 ? "#000" : "#fff";
+        return (
+          <rect key={`o${x}-${y}`} x={px(x) - CELL / 2} y={px(y) - CELL / 2}
+                width={CELL} height={CELL} fill={fill}
+                opacity={Math.abs(value) * 0.35} />
+        );
+      }))}
+      {LINES.map((i) => (
+        <g key={i} stroke="#5a4318" strokeWidth={1}>
+          <line x1={px(0)} y1={px(i)} x2={px(SIZE - 1)} y2={px(i)} />
+          <line x1={px(i)} y1={px(0)} x2={px(i)} y2={px(SIZE - 1)} />
+        </g>
+      ))}
+      {STAR_POINTS.map((sx) => STAR_POINTS.map((sy) => (
+        <circle key={`s${sx}-${sy}`} cx={px(sx)} cy={px(sy)} r={3}
+                fill="#5a4318" />
+      )))}
+      {highlightRect && (() => {
+        const [c0, r0, c1, r1] = highlightRect;
+        const yTop = SIZE - 1 - r1;
+        return (
+          <rect className="highlight" x={px(c0) - CELL / 2}
+                y={px(yTop) - CELL / 2}
+                width={(c1 - c0 + 1) * CELL} height={(r1 - r0 + 1) * CELL}
+                fill="none" stroke="#d22" strokeWidth={3}
+                strokeDasharray="8 4" />
+        );
+      })()}
+      {stones.map(({ vertex, color }) => {
+        const { x, y } = gtpToXy(vertex);
+        return (
+          <g key={vertex}>
+            <circle className="stone" cx={px(x)} cy={px(y)} r={CELL * 0.47}
+                    fill={color === "b" ? "#111" : "#fafafa"}
+                    stroke="#333" strokeWidth={1} />
+            {vertex === lastMove && (
+              <circle cx={px(x)} cy={px(y)} r={CELL * 0.2} fill="none"
+                      stroke={color === "b" ? "#fff" : "#111"} strokeWidth={2} />
+            )}
+          </g>
+        );
+      })}
+      {pv?.map((vertex, i) => {
+        const { x, y } = gtpToXy(vertex);
+        const isBlackStone = i % 2 === 0;
+        return (
+          <g key={`pv${i}`} opacity={0.75}>
+            <circle cx={px(x)} cy={px(y)} r={CELL * 0.45}
+                    fill={isBlackStone ? "#111" : "#fafafa"}
+                    stroke="#2b7" strokeWidth={2} />
+            <text x={px(x)} y={px(y) + 5} textAnchor="middle" fontSize={14}
+                  fill={isBlackStone ? "#fff" : "#111"}>{i + 1}</text>
+          </g>
+        );
+      })}
+      {onPlay && LINES.map((y) => LINES.map((x) => {
+        const vertex = xyToGtp(x, y);
+        const isOccupied = occupied.has(vertex);
+        return (
+          <rect key={vertex} data-vertex={vertex}
+                x={px(x) - CELL / 2} y={px(y) - CELL / 2}
+                width={CELL} height={CELL} fill="transparent"
+                style={isOccupied ? undefined : { cursor: "pointer" }}
+                onClick={isOccupied ? undefined : () => onPlay(vertex)} />
+        );
+      }))}
+    </svg>
+  );
+}
