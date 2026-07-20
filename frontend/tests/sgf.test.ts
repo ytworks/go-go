@@ -15,4 +15,11 @@ describe("movesFromSgf", () => {
   it("returns empty array for sgf without moves", () => {
     expect(movesFromSgf("(;GM[1]SZ[19])")).toEqual([]);
   });
+
+  it("parses sgfmill line-wrapped output (newline between ; and move)", () => {
+    // sgfmill は 79 桁で折り返し、`;` と手の間に改行が入ることがある
+    const wrapped = "(;FF[4]GM[1]SZ[19];B[pd];W[dq];\nB[cp];W[eq])\n";
+    const moves = movesFromSgf(wrapped);
+    expect(moves.map((m) => m.vertex)).toEqual(["Q16", "D3", "C4", "E3"]);
+  });
 });

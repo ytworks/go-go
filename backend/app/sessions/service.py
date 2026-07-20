@@ -15,7 +15,8 @@ from app.problems.extractor import stones_at
 from app.sessions.judge import point_loss, verdict_for_loss
 from app.sgf.board import gtp_from_rc, moves_from_sgf, rc_from_gtp
 
-MAX_PLIES = 16
+MAX_PLIES = 24
+MIN_PLIES_FOR_SETTLE = 10  # これ未満の手数では決着判定しない(練習量の確保)
 SETTLED_THRESHOLD = 0.1
 DEFAULT_RANDOMNESS = 0.3  # 応手候補として許容する最善からの目数差
 
@@ -227,7 +228,9 @@ class PracticeService:
     def _maybe_finish(self, session_id: int, prev: dict, last: Analysis,
                       region_coords: str, total_plies: int):
         prev_own = tuple(prev["ownership"]) if prev.get("ownership") else None
-        settled = _ownership_settled(prev_own, last.ownership, region_coords)
+        settled = (total_plies >= MIN_PLIES_FOR_SETTLE and
+                   _ownership_settled(prev_own, last.ownership,
+                                      region_coords))
         if total_plies < MAX_PLIES and not settled:
             return False, None
         total_loss = self._total_user_loss(session_id)

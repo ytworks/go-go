@@ -41,4 +41,5 @@ def sgf_from_moves(moves: list[tuple[str, str]]) -> str:
         node = game.extend_main_sequence()
         point = None if vertex == "pass" else rc_from_gtp(vertex)
         node.set_move(color, point)
-    return game.serialise().decode("utf-8")
+    # wrap=None: 途中改行を入れない(frontend の軽量パーサが行跨ぎに弱いため)
+    return game.serialise(wrap=None).decode("utf-8")

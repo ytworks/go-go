@@ -26,6 +26,10 @@ test("問題選択 → 攻防 → 感想戦", async ({ page }) => {
   await expect(firstMove).toContainText("損");
   await expect(page.locator("svg.board")).toBeVisible();
 
+  // 局面を選ぶと候補手マークが盤上に表示される(検討モードの候補手 GUI)
+  await firstMove.click();
+  await expect(page.locator("g.candidate").first()).toBeVisible();
+
   // 練習ページをリロードしても復元される(遷移バグの回帰確認)
   const reviewUrl = page.url();
   const sessionId = reviewUrl.split("/review/")[1];

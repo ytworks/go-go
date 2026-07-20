@@ -33,6 +33,9 @@ COPY requirements.txt .
 RUN pip install --no-cache-dir -r requirements.txt
 COPY app ./app
 COPY katago/analysis.cfg ./katago/analysis.cfg
+COPY scripts ./scripts
+# 同梱の問題データセット(初回起動時に空 DB へ取り込まれる)
+COPY data ./data
 
 ENV DB_PATH=/data/gogo.db
 EXPOSE 8000

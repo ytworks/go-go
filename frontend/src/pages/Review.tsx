@@ -22,7 +22,8 @@ export default function Review() {
   const navigate = useNavigate();
   const [data, setData] = useState<ReviewData | null>(null);
   const [index, setIndex] = useState(0); // 0 = 出題局面
-  const [showPv, setShowPv] = useState(true);
+  const [showCandidates, setShowCandidates] = useState(true);
+  const [showPv, setShowPv] = useState(false);
   const [showOwnership, setShowOwnership] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -53,6 +54,22 @@ export default function Review() {
     ? prevAnalysis(index).candidates[0]?.pv ?? []
     : [];
   const ownership = selectedMove?.analysis.ownership ?? null;
+
+  // 表示中の局面そのものの解析(次の一手の候補)
+  const currentAnalysis: ProblemAnalysis =
+    index === 0 ? data.problem.analysis : data.moves[index - 1].analysis;
+  const nextColor: "b" | "w" =
+    index % 2 === 0 ? toPlay : toPlay === "b" ? "w" : "b";
+  const best = currentAnalysis.candidates[0];
+  const candidateMarks = best === undefined ? [] :
+    currentAnalysis.candidates.map((c) => ({
+      move: c.move,
+      loss: Math.max(
+        nextColor === "b"
+          ? best.score_lead - c.score_lead
+          : c.score_lead - best.score_lead,
+        0),
+    }));
 
   const points = [
     { label: "開始", scoreLead: data.problem.analysis.score_lead,
@@ -93,8 +110,14 @@ export default function Review() {
                    : baseMoves[baseMoves.length - 1]?.vertex}
                  pv={showPv && index > 0 ? bestPv.slice(0, 5) : undefined}
                  pvFirstColor={index > 0 ? sessionPlies[index - 1].color : "b"}
+                 candidates={showCandidates ? candidateMarks : undefined}
                  ownership={showOwnership && ownership ? ownership : undefined} />
           <div>
+            <label>
+              <input type="checkbox" checked={showCandidates}
+                     onChange={(e) => setShowCandidates(e.target.checked)} />
+              次の一手の候補を表示
+            </label>
             <label>
               <input type="checkbox" checked={showPv}
                      onChange={(e) => setShowPv(e.target.checked)} />
@@ -106,6 +129,10 @@ export default function Review() {
               地の帰属を表示
             </label>
           </div>
+          <p className="play-note">
+            候補の数字は手番側から見た最善比の損(目)。緑=ほぼ最善、
+            琥珀=一考、朱=損な手。
+          </p>
         </div>
         <div>
           <ScoreGraph points={points} selected={index} onSelect={setIndex} />

@@ -46,6 +46,32 @@ def test_fetch_strong_game_ids_filters_by_rank_and_size():
     assert ids == [101]
 
 
+def test_fetch_strong_game_ids_follows_pagination():
+    page2_games = {
+        "results": [
+            {"id": 201, "width": 19, "height": 19, "ranked": True,
+             "players": {"black": {"ranking": 38.0},
+                         "white": {"ranking": 37.0}}},
+        ]
+    }
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        if request.url.path == "/api/v1/players/":
+            return httpx.Response(200, json={
+                "results": [{"id": 9001, "ranking": 38.2}]})
+        if request.url.path == "/api/v1/players/9001/games/":
+            page = request.url.params.get("page", "1")
+            if page == "1":
+                return httpx.Response(200, json={
+                    **PLAYER_GAMES_PAGE, "next": "…page=2"})
+            return httpx.Response(200, json=page2_games)
+        return httpx.Response(404)
+
+    client = make_client(handler)
+    ids = fetcher.fetch_strong_game_ids(client, limit=10)
+    assert ids == [101, 201]  # 2 ページ目まで辿る
+
+
 def test_fetch_and_store_saves_sgf_and_skips_failures():
     conn = db.get_conn(":memory:")
     client = make_client(full_handler)
