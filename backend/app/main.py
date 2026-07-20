@@ -8,6 +8,7 @@ from app import db
 from app.api import problems, sessions, stats
 from app.envelope import ok
 from app.katago.engine import KatagoEngine
+from app.problems.seed import import_problems
 from app.sessions.service import PracticeService
 
 DEFAULT_KATAGO_CMD = ("katago analysis -config /app/katago/analysis.cfg"
@@ -19,6 +20,9 @@ async def lifespan(app: FastAPI):
     db_path = os.environ.get("DB_PATH", "./data/gogo.db")
     os.makedirs(os.path.dirname(db_path) or ".", exist_ok=True)
     conn = db.get_conn(db_path)
+    # 初回起動時: 同梱の問題データセットを取り込む(既にデータがあれば no-op)
+    import_problems(conn, os.environ.get(
+        "SEED_PATH", "/app/data/problems_seed.json.gz"))
     engine = KatagoEngine.from_command(
         shlex.split(os.environ.get("KATAGO_CMD", DEFAULT_KATAGO_CMD)))
     visits = int(os.environ.get("KATAGO_VISITS", "50"))

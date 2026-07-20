@@ -10,10 +10,16 @@ const PROBLEM = {
   created_at: "2026-07-20",
 };
 
-function stubFetch(data: unknown) {
-  vi.stubGlobal("fetch", vi.fn().mockResolvedValue({
-    ok: true, json: async () => ({ success: true, data, error: null }),
-  }));
+function stubFetch(items: unknown[], total?: number) {
+  vi.stubGlobal("fetch", vi.fn().mockImplementation(async (url: string) => ({
+    ok: true,
+    json: async () => (String(url).includes("/generate/status")
+      ? { success: true,
+          data: { running: false, stored: null, error: null }, error: null }
+      : { success: true,
+          data: { items, total: total ?? items.length, limit: 24, offset: 0 },
+          error: null }),
+  })));
 }
 
 describe("ProblemList", () => {
@@ -25,6 +31,15 @@ describe("ProblemList", () => {
     await waitFor(() =>
       expect(screen.getByRole("button", { name: /#1 隅の攻め/ }))
         .toBeInTheDocument());
+  });
+
+  it("shows pager info and total count", async () => {
+    stubFetch([PROBLEM], 60);
+    render(<MemoryRouter><ProblemList /></MemoryRouter>);
+    await waitFor(() =>
+      expect(screen.getByText(/全 60 問/)).toBeInTheDocument());
+    expect(screen.getByRole("button", { name: "次のページ" }))
+      .toBeInTheDocument();
   });
 
   it("shows empty state when no problems exist", async () => {

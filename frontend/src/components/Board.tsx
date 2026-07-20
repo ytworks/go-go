@@ -17,6 +17,12 @@ export function xyToGtp(x: number, y: number): string {
 
 const px = (n: number) => MARGIN + n * CELL;
 
+export interface CandidateMark {
+  move: string;
+  /** 手番側から見た最善比の目数損 */
+  loss: number;
+}
+
 export interface BoardProps {
   stones: { vertex: string; color: "b" | "w" }[];
   lastMove?: string;
@@ -24,14 +30,25 @@ export interface BoardProps {
   pv?: string[];
   /** PV の 1 手目を打つ側の色(省略時は黒) */
   pvFirstColor?: "b" | "w";
+  /** 候補手マーク(検討モード用) */
+  candidates?: CandidateMark[];
+  /** 石に重ねる手数番号(検討モード用)。vertex → 手数 */
+  moveNumbers?: Record<string, number>;
   ownership?: number[];
   onPlay?: (vertex: string) => void;
+}
+
+function candidateColor(loss: number): string {
+  if (loss < 0.5) return "#2e7d55";   // ほぼ最善: 松green
+  if (loss < 2) return "#b8860b";     // 一考: 琥珀
+  return "#b93a26";                    // 損な手: 朱
 }
 
 const LINES = Array.from({ length: SIZE }, (_, i) => i);
 
 export default function Board({
-  stones, lastMove, highlightRect, pv, pvFirstColor = "b", ownership, onPlay,
+  stones, lastMove, highlightRect, pv, pvFirstColor = "b", candidates,
+  moveNumbers, ownership, onPlay,
 }: BoardProps) {
   const occupied = new Set(stones.map((s) => s.vertex));
 
@@ -79,15 +96,36 @@ export default function Board({
       })()}
       {stones.map(({ vertex, color }) => {
         const { x, y } = gtpToXy(vertex);
+        const number = moveNumbers?.[vertex];
         return (
           <g key={vertex}>
             <circle className="stone" cx={px(x)} cy={px(y)} r={CELL * 0.47}
                     fill={color === "b" ? "#111" : "#fafafa"}
                     stroke="#333" strokeWidth={1} />
-            {vertex === lastMove && (
+            {number !== undefined && (
+              <text className="move-number" x={px(x)} y={px(y) + 4.5}
+                    textAnchor="middle" fontSize={12}
+                    fill={color === "b" ? "#fff" : "#111"}>{number}</text>
+            )}
+            {number === undefined && vertex === lastMove && (
               <circle cx={px(x)} cy={px(y)} r={CELL * 0.2} fill="none"
                       stroke={color === "b" ? "#fff" : "#111"} strokeWidth={2} />
             )}
+          </g>
+        );
+      })}
+      {candidates?.map(({ move, loss }) => {
+        if (move === "pass") return null;
+        const { x, y } = gtpToXy(move);
+        const color = candidateColor(loss);
+        return (
+          <g key={`cand${move}`} className="candidate">
+            <circle cx={px(x)} cy={px(y)} r={CELL * 0.44} fill={color}
+                    opacity={0.82} />
+            <text className="candidate-loss" x={px(x)} y={px(y) + 4.5}
+                  textAnchor="middle" fontSize={11.5} fill="#fff">
+              {loss.toFixed(1)}
+            </text>
           </g>
         );
       })}

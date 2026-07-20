@@ -125,6 +125,76 @@ def test_collect_candidates_skips_handicap_games():
     assert generator.collect_candidates(games) == []
 
 
+def region_ll():
+    from app.problems.extractor import REGIONS
+    return next(r for r in REGIONS if r.name == "corner_ll")
+
+
+def analysis_with(score_lead: float, best_move: str) -> Analysis:
+    return Analysis(
+        score_lead=score_lead, winrate=0.5,
+        candidates=(MoveCandidate(best_move, score_lead, 0.5, 50, (best_move,)),
+                    MoveCandidate("T19", score_lead - 1.0, 0.4, 10, ("T19",))),
+        ownership=None)
+
+
+DENSE_REGION_STONES = {(2, 2): "b", (2, 3): "w", (3, 2): "b", (3, 3): "w",
+                       (4, 4): "b"}
+
+
+def test_quality_filter_rejects_decided_games():
+    # 大差の局面は問題として不適
+    assert generator.passes_quality(analysis_with(20.0, "C3"), region_ll(),
+                                    "b", DENSE_REGION_STONES) is False
+    assert generator.passes_quality(analysis_with(3.0, "C3"), region_ll(),
+                                    "b", DENSE_REGION_STONES) is True
+
+
+def test_quality_filter_requires_best_move_in_region():
+    # 最善手が出題領域の外なら「その隅の問題」ではない
+    assert generator.passes_quality(analysis_with(1.0, "Q16"), region_ll(),
+                                    "b", DENSE_REGION_STONES) is False
+    assert generator.passes_quality(analysis_with(1.0, "C3"), region_ll(),
+                                    "b", DENSE_REGION_STONES) is True
+
+
+def test_quality_filter_requires_enough_stones_in_region():
+    sparse = {(2, 2): "b", (15, 15): "w"}
+    assert generator.passes_quality(analysis_with(1.0, "C3"), region_ll(),
+                                    "b", sparse) is False
+
+
+def test_generate_problems_does_not_duplicate_existing_problems():
+    conn = db.get_conn(":memory:")
+    for ext_id in ["1", "2"]:
+        db.insert_source_game(conn, source="ogs", external_id=ext_id,
+                              sgf=fight_game(0))
+    engine = StubEngine()
+    first = generator.generate_problems(conn, engine, max_problems=5)
+    assert first == 1
+    # 再実行しても同じ候補から重複生成しない
+    second = generator.generate_problems(conn, engine, max_problems=5)
+    assert second == 0
+    assert len(db.list_problems(conn)) == 1
+
+
+def test_generate_problems_skips_low_quality_positions():
+    conn = db.get_conn(":memory:")
+    for ext_id in ["1", "2"]:
+        db.insert_source_game(conn, source="ogs", external_id=ext_id,
+                              sgf=fight_game(0))
+
+    class OffRegionEngine:
+        """最善手が常に領域外 → 全滅するはず。"""
+
+        def analyze(self, moves, *, max_visits, include_ownership=False):
+            return analysis_with(1.0, "Q16")
+
+    stored = generator.generate_problems(conn, OffRegionEngine(),
+                                         max_problems=5)
+    assert stored == 0
+
+
 def test_infer_theme_attack_when_opponent_stones_dominate():
     from app.problems.extractor import REGIONS
     region = next(r for r in REGIONS if r.name == "corner_ll")

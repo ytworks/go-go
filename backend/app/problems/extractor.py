@@ -9,7 +9,7 @@ from app.sgf.board import rc_from_gtp
 FIGHT_WINDOW = 8         # この連続手数の窓で判定
 FIGHT_MIN_IN_REGION = 6  # 窓内でこの手数以上が同一領域なら「戦い」
 MIN_MOVE_INDEX = 20      # 序盤の定石進行は出題対象外
-MAX_MOVE_INDEX = 120     # 中盤まで
+MAX_MOVE_INDEX = 150     # 中盤まで(抽出範囲を広めに取る)
 
 
 @dataclass(frozen=True)

@@ -134,9 +134,11 @@ def test_get_state_restores_board_and_history():
         pass
 
 
-def test_ownership_settlement_watches_the_correct_region():
+def test_ownership_settlement_watches_the_correct_region_after_min_plies():
     # KataGo の ownership は左上(T19側)起点の row-major。
     # corner_ll(GTP rows 0-8)= 配列の下側 10 行に対応する。
+    # また、最低手数(MIN_PLIES_FOR_SETTLE)未満では決着判定しない。
+    from app.sessions.service import MIN_PLIES_FOR_SETTLE
     conn = db.get_conn(":memory:")
     pid = make_problem(conn)  # region_coords 0,0,8,8 (corner_ll)
 
@@ -149,21 +151,24 @@ def test_ownership_settlement_watches_the_correct_region():
                 cells.append(region_value if inside else outside_value)
         return tuple(cells)
 
-    # 1回目の交換後と2回目の交換後で、対象領域内は不変・領域外だけ大きく変化
-    stable_a = ownership_with(1.0, -1.0)
-    stable_b = ownership_with(1.0, 1.0)  # 領域外のみ変化
-    engine = ScriptedEngine([
-        make_analysis(2.0, "D5", ownership=stable_a),   # user1 後
-        make_analysis(2.0, "C4", ownership=stable_a),   # engine1 後
-        make_analysis(2.0, "E5", ownership=stable_b),   # user2 後
-        make_analysis(2.0, "F5", ownership=stable_b),   # engine2 後
-    ])
-    service = PracticeService(conn, engine)
+    # 領域内は常に安定、領域外だけ毎回変化する ownership 列
+    script = []
+    for i in range(MIN_PLIES_FOR_SETTLE + 2):
+        script.append(make_analysis(
+            2.0, f"A{i + 1}",
+            ownership=ownership_with(1.0, 1.0 if i % 2 else -1.0)))
+    service = PracticeService(conn, ScriptedEngine(script))
     sid = service.start(pid)["session_id"]
-    service.play_move(sid, "C3")
-    result = service.play_move(sid, "C5")
-    # 領域内 ownership は安定している → 決着と判定されるべき
-    assert result["finished"] is True
+    user_moves = ["C3", "C5", "E3", "E5", "G3", "G5", "H3", "H5"]
+    finished_at_ply = None
+    for i, vertex in enumerate(user_moves):
+        result = service.play_move(sid, vertex)
+        if result["finished"]:
+            finished_at_ply = (i + 1) * 2
+            break
+    # 最低手数未満(2〜4手など)では終わらず、最低手数到達後に決着する
+    assert finished_at_ply is not None
+    assert finished_at_ply >= MIN_PLIES_FOR_SETTLE
 
 
 def test_engine_with_no_candidates_records_pass_to_keep_parity():
@@ -245,6 +250,41 @@ def test_engine_reply_analysis_failure_still_records_engine_move():
         ("user", "C3"), ("engine", "D5")]
 
 
+def test_engine_reply_prefers_moves_inside_problem_region():
+    # 全局最善が領域外(T19)でも、許容損以内の領域内候補(C4)で応じる
+    conn = db.get_conn(":memory:")
+    pid = make_problem(conn)  # region 0,0,8,8 / to_play b → 応手は白
+    candidates = (
+        MoveCandidate("T19", 1.0, 0.55, 50, ("T19",)),  # 全局最善(領域外)
+        MoveCandidate("C4", 1.6, 0.54, 30, ("C4",)),    # 領域内 0.6 目損
+        MoveCandidate("A19", 1.7, 0.53, 10, ("A19",)),  # 領域外
+    )
+    analysis = Analysis(score_lead=1.0, winrate=0.55, candidates=candidates,
+                        ownership=FLAT_OWNERSHIP)
+    engine = ScriptedEngine([analysis, make_analysis(1.6, "C5")])
+    service = PracticeService(conn, engine, randomness=0.0)
+    sid = service.start(pid)["session_id"]
+    result = service.play_move(sid, "C3")
+    assert result["engine_move"] == "C4"
+
+
+def test_engine_reply_falls_back_to_global_best_when_local_too_costly():
+    # 領域内候補の損が大きすぎる場合は全局最善で応じる(無理な付き合いはしない)
+    conn = db.get_conn(":memory:")
+    pid = make_problem(conn)
+    candidates = (
+        MoveCandidate("T19", 1.0, 0.55, 50, ("T19",)),  # 全局最善(領域外)
+        MoveCandidate("C4", 4.5, 0.4, 5, ("C4",)),      # 領域内だが 3.5 目損
+    )
+    analysis = Analysis(score_lead=1.0, winrate=0.55, candidates=candidates,
+                        ownership=FLAT_OWNERSHIP)
+    engine = ScriptedEngine([analysis, make_analysis(1.0, "C5")])
+    service = PracticeService(conn, engine, randomness=0.0)
+    sid = service.start(pid)["session_id"]
+    result = service.play_move(sid, "C3")
+    assert result["engine_move"] == "T19"
+
+
 def test_engine_reply_randomness_picks_within_threshold():
     class PickLast:
         def choice(self, seq):
@@ -305,11 +345,15 @@ def test_session_finishes_at_max_plies_with_verdict():
     pid = make_problem(conn)
     # 各 play_move で解析 2 回(ユーザー後+エンジン後)。損は毎回 0。
     # ownership を解析ごとに単調変化させ「決着」判定による早期終了を防ぐ
-    script = [make_analysis(2.0, f"A{i + 1}", ownership=tuple([float(i)] * 361))
+    engine_vertices = [f"{col}{row}" for row in (1, 2)
+                       for col in "ABCDEFGHJKLMNOPQRST"]
+    script = [make_analysis(2.0, engine_vertices[i],
+                            ownership=tuple([float(i)] * 361))
               for i in range(MAX_PLIES)]
     service = PracticeService(conn, ScriptedEngine(script))
     sid = service.start(pid)["session_id"]
-    cells = ["C3", "C4", "C5", "C6", "C7", "C8", "E3", "E4"]
+    cells = ["C3", "C4", "C5", "C6", "C7", "C8", "E3", "E4",
+             "E5", "E6", "E7", "E8", "G3", "G4", "G5", "G6"]
     last = None
     for vertex in cells[:MAX_PLIES // 2]:
         last = service.play_move(sid, vertex)

@@ -100,7 +100,9 @@ export default function Practice() {
       <Board stones={stones} highlightRect={rect} lastMove={lastMove}
              onPlay={busy ? undefined : play} />
       <div className="toolbar">
-        <span className="move-counter">第 {moveCount} 手</span>
+        <span className="move-counter">
+          {moveCount === 0 ? "あなたの番です" : `第 ${moveCount} 手`}
+        </span>
         {busy && <span className="thinking">KataGo 思考中</span>}
         <button onClick={() => play("pass")} disabled={busy}>パス</button>
         <button className="primary" onClick={finishNow} disabled={busy}>

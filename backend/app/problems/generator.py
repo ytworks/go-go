@@ -9,11 +9,13 @@ from app import db
 from app.katago.protocol import Analysis
 from app.problems.extractor import FightWindow, find_fight_windows, stones_at
 from app.problems.pattern import pattern_key
-from app.sgf.board import moves_from_sgf, sgf_from_moves
+from app.sgf.board import moves_from_sgf, rc_from_gtp, sgf_from_moves
 
 logger = logging.getLogger(__name__)
 
 _SINGLE_CANDIDATE_DIFFICULTY = 5.0
+MAX_ABS_SCORE_LEAD = 12.0   # 大差の消化試合局面は出題しない
+MIN_REGION_STONES = 4       # 領域内の石がこれ未満なら「戦い」と言えない
 
 
 @dataclass(frozen=True)
@@ -75,6 +77,28 @@ def infer_theme(stones: dict[tuple[int, int], str], region,
     return "attack" if opponent > own else "defense"
 
 
+def passes_quality(analysis: Analysis, region, to_play: str,
+                   stones: dict[tuple[int, int], str]) -> bool:
+    """問題としての質を満たすか。
+
+    - 形勢が大差(消化試合)でない
+    - 最善手が出題領域の中にある(その隅/辺が今の急所である)
+    - 領域内に十分な数の石がある(実際に戦いが起きている)
+    """
+    if not analysis.candidates:
+        return False
+    if abs(analysis.score_lead) > MAX_ABS_SCORE_LEAD:
+        return False
+    best_move = analysis.candidates[0].move
+    if best_move == "pass":
+        return False
+    if not region.contains(*rc_from_gtp(best_move)):
+        return False
+    in_region = sum(1 for (row, col) in stones
+                    if region.contains(row, col))
+    return in_region >= MIN_REGION_STONES
+
+
 def difficulty_from(analysis: Analysis, *, to_play: str) -> float:
     """最善手と次善手の目数差(手番側から見た損失)。scoreLead は常に黒視点。"""
     if len(analysis.candidates) < 2:
@@ -102,21 +126,32 @@ def generate_problems(conn: sqlite3.Connection, engine, *, max_problems: int,
                       visits: int = 100, min_frequency: int = 2) -> int:
     games = db.list_source_games(conn)
     candidates = collect_candidates(games)
-    picked = select_frequent(candidates, max_problems=max_problems,
-                             min_frequency=min_frequency)
+    # 頻出優先の順序で全候補を走査し、品質を満たすものだけ採用する
+    ordered = select_frequent(candidates, max_problems=len(candidates),
+                              min_frequency=min_frequency)
+    existing = {p["source_meta"] for p in db.list_problems(conn)}
     stored = 0
-    for candidate in picked:
+    for candidate in ordered:
+        if stored >= max_problems:
+            break
+        if candidate.source_meta in existing:
+            continue  # 生成済みの局面は再採用しない
         moves = list(candidate.moves)
         to_play = candidate.to_play
+        stones = stones_at(moves)
+        region = candidate.window.region
         # ownership は決着判定の初期値として必要
         analysis = engine.analyze(moves, max_visits=visits,
                                   include_ownership=True)
-        region = candidate.window.region
-        theme = infer_theme(stones_at(moves), region, to_play)
+        if not passes_quality(analysis, region, to_play, stones):
+            logger.info("skip low-quality candidate %s", candidate.source_meta)
+            continue
+        theme = infer_theme(stones, region, to_play)
         db.insert_problem(
             conn, sgf=sgf_from_moves(moves), region=region.kind,
             region_coords=",".join(map(str, region.rect)), to_play=to_play,
-            theme=theme, difficulty=difficulty_from(analysis, to_play=to_play),
+            theme=theme,
+            difficulty=max(difficulty_from(analysis, to_play=to_play), 0.0),
             analysis_json=_analysis_to_json(analysis),
             source_meta=candidate.source_meta,
         )
