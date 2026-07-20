@@ -28,8 +28,13 @@ class Candidate:
 def collect_candidates(games: list[dict]) -> list[Candidate]:
     candidates: list[Candidate] = []
     for game in games:
+        sgf_text = game["sgf"]
+        if "AB[" in sgf_text or "AW[" in sgf_text:
+            # 置石(AB/AW)は moves_from_sgf で再現できず局面が欠損するため除外
+            logger.info("skip handicap game %s", game.get("external_id"))
+            continue
         try:
-            moves = moves_from_sgf(game["sgf"])
+            moves = moves_from_sgf(sgf_text)
         except ValueError as exc:
             logger.warning("skip game %s: %s", game.get("external_id"), exc)
             continue
@@ -70,10 +75,13 @@ def infer_theme(stones: dict[tuple[int, int], str], region,
     return "attack" if opponent > own else "defense"
 
 
-def difficulty_from(analysis: Analysis) -> float:
+def difficulty_from(analysis: Analysis, *, to_play: str) -> float:
+    """最善手と次善手の目数差(手番側から見た損失)。scoreLead は常に黒視点。"""
     if len(analysis.candidates) < 2:
         return _SINGLE_CANDIDATE_DIFFICULTY
-    return analysis.candidates[0].score_lead - analysis.candidates[1].score_lead
+    best = analysis.candidates[0].score_lead
+    second = analysis.candidates[1].score_lead
+    return best - second if to_play == "b" else second - best
 
 
 def _analysis_to_json(analysis: Analysis) -> str:
@@ -85,6 +93,8 @@ def _analysis_to_json(analysis: Analysis) -> str:
              "winrate": c.winrate, "visits": c.visits, "pv": list(c.pv)}
             for c in analysis.candidates
         ],
+        "ownership": (list(analysis.ownership)
+                      if analysis.ownership else None),
     })
 
 
@@ -98,13 +108,15 @@ def generate_problems(conn: sqlite3.Connection, engine, *, max_problems: int,
     for candidate in picked:
         moves = list(candidate.moves)
         to_play = candidate.to_play
-        analysis = engine.analyze(moves, max_visits=visits)
+        # ownership は決着判定の初期値として必要
+        analysis = engine.analyze(moves, max_visits=visits,
+                                  include_ownership=True)
         region = candidate.window.region
         theme = infer_theme(stones_at(moves), region, to_play)
         db.insert_problem(
             conn, sgf=sgf_from_moves(moves), region=region.kind,
             region_coords=",".join(map(str, region.rect)), to_play=to_play,
-            theme=theme, difficulty=difficulty_from(analysis),
+            theme=theme, difficulty=difficulty_from(analysis, to_play=to_play),
             analysis_json=_analysis_to_json(analysis),
             source_meta=candidate.source_meta,
         )

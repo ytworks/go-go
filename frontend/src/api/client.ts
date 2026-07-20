@@ -3,7 +3,7 @@ import type { Envelope } from "../types";
 async function unwrap<T>(res: Response): Promise<T> {
   const envelope = (await res.json()) as Envelope<T>;
   if (!envelope.success || envelope.data === null) {
-    throw new Error(envelope.error ?? `request failed (${res.status})`);
+    throw new Error(envelope.error ?? `通信に失敗しました (HTTP ${res.status})`);
   }
   return envelope.data;
 }

@@ -42,7 +42,7 @@ def generate_status(request: Request) -> dict:
 def get_problem(request: Request, problem_id: int):
     row = db.get_problem(request.app.state.conn, problem_id)
     if row is None:
-        return JSONResponse(err("problem not found"), status_code=404)
+        return JSONResponse(err("問題が見つかりません"), status_code=404)
     return ok(_public_problem(row))
 
 
@@ -66,7 +66,7 @@ def _run_generation(state, req: GenerateRequest) -> None:
 def trigger_generate(request: Request, body: GenerateRequest):
     state = request.app.state
     if state.generation["running"]:
-        return JSONResponse(err("generation already running"),
+        return JSONResponse(err("問題生成は既に実行中です"),
                             status_code=409)
     state.generation.update(running=True, stored=None, error=None)
     thread = threading.Thread(target=_run_generation, args=(state, body),

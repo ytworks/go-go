@@ -1,16 +1,26 @@
-"""連続攻防セッションの進行管理。"""
+"""連続攻防セッションの進行管理。
+
+練習中(play_move / get_state)は評価情報を返さない。
+評価(目数損・最善手・ownership)は DB に記録し、振り返り API でのみ公開する。
+"""
 import json
+import random
 import sqlite3
+import threading
 
 from app import db
 from app.constants import BOARD_SIZE
-from app.katago.protocol import Analysis
+from app.katago.protocol import Analysis, KatagoError
 from app.problems.extractor import stones_at
 from app.sessions.judge import point_loss, verdict_for_loss
-from app.sgf.board import moves_from_sgf, rc_from_gtp
+from app.sgf.board import gtp_from_rc, moves_from_sgf, rc_from_gtp
 
 MAX_PLIES = 16
 SETTLED_THRESHOLD = 0.1
+DEFAULT_RANDOMNESS = 0.3  # 応手候補として許容する最善からの目数差
+
+PROBLEM_PUBLIC_KEYS = ("id", "sgf", "to_play", "region", "region_coords",
+                       "theme", "difficulty")
 
 
 def _other(color: str) -> str:
@@ -18,8 +28,13 @@ def _other(color: str) -> str:
 
 
 def _region_cells(region_coords: str) -> list[int]:
+    """KataGo の ownership 配列(左上 A19 起点の row-major)のインデックス列。
+
+    アプリ内の row は 0 = 盤の下端なので、配列行へは上下を反転して変換する。
+    """
     c0, r0, c1, r1 = (int(x) for x in region_coords.split(","))
-    return [row * BOARD_SIZE + col for row in range(r0, r1 + 1)
+    return [(BOARD_SIZE - 1 - row) * BOARD_SIZE + col
+            for row in range(r0, r1 + 1)
             for col in range(c0, c1 + 1)]
 
 
@@ -45,22 +60,47 @@ def _snapshot(analysis: Analysis) -> str:
     })
 
 
+def _stones_payload(moves: list[tuple[str, str]]) -> list[dict]:
+    return [{"vertex": gtp_from_rc(row, col), "color": color}
+            for (row, col), color in sorted(stones_at(moves).items())]
+
+
 class PracticeService:
     def __init__(self, conn: sqlite3.Connection, engine, *,
-                 visits: int = 50) -> None:
+                 visits: int = 50,
+                 randomness: float = DEFAULT_RANDOMNESS,
+                 rng: random.Random | None = None) -> None:
         self._conn = conn
         self._engine = engine
         self._visits = visits
+        self._randomness = randomness
+        self._rng = rng if rng is not None else random.Random()
+        self._move_lock = threading.Lock()  # 二重クリック等の並行着手を直列化
 
     def start(self, problem_id: int) -> dict:
         problem = db.get_problem(self._conn, problem_id)
         if problem is None:
             raise KeyError(f"problem {problem_id} not found")
         session_id = db.insert_session(self._conn, problem_id)
-        keys = ("id", "sgf", "to_play", "region", "region_coords", "theme",
-                "difficulty")
         return {"session_id": session_id,
-                "problem": {k: problem[k] for k in keys}}
+                "problem": {k: problem[k] for k in PROBLEM_PUBLIC_KEYS}}
+
+    def get_state(self, session_id: int) -> dict:
+        """リロード・直接遷移からの復元用。評価情報は含めない。"""
+        session, problem, session_moves = self._load_state(session_id)
+        moves = self._current_moves(problem, session_moves)
+        finished = session["finished_at"] is not None
+        result = ({"total_loss": session["total_loss"],
+                   "verdict": session["verdict"]} if finished else None)
+        return {
+            "session_id": session_id,
+            "problem": {k: problem[k] for k in PROBLEM_PUBLIC_KEYS},
+            "stones": _stones_payload(moves),
+            "moves": [{"move_number": m["move_number"], "move": m["move"],
+                       "player": m["player"]} for m in session_moves],
+            "finished": finished,
+            "result": result,
+        }
 
     def _load_state(self, session_id: int) -> tuple[dict, dict, list[dict]]:
         session = db.get_session(self._conn, session_id)
@@ -81,9 +121,11 @@ class PracticeService:
 
     def _validate_vertex(self, moves: list[tuple[str, str]],
                          vertex: str) -> None:
+        if vertex == "pass":
+            return
         row_col = rc_from_gtp(vertex)  # 形式不正はここで ValueError
         if row_col in stones_at(moves):
-            raise ValueError(f"vertex {vertex} is occupied")
+            raise ValueError(f"{vertex} には既に石があります")
 
     def _prev_snapshot(self, problem: dict,
                        session_moves: list[dict]) -> dict:
@@ -92,9 +134,13 @@ class PracticeService:
         return json.loads(problem["analysis_json"])
 
     def play_move(self, session_id: int, vertex: str) -> dict:
+        with self._move_lock:
+            return self._play_move_locked(session_id, vertex)
+
+    def _play_move_locked(self, session_id: int, vertex: str) -> dict:
         session, problem, session_moves = self._load_state(session_id)
         if session["finished_at"] is not None:
-            raise ValueError("session already finished")
+            raise ValueError("このセッションは終了しています")
         moves = self._current_moves(problem, session_moves)
         self._validate_vertex(moves, vertex)
         user_color = (problem["to_play"] if len(session_moves) % 2 == 0
@@ -102,9 +148,15 @@ class PracticeService:
         prev = self._prev_snapshot(problem, session_moves)
 
         moves_after_user = moves + [(user_color, vertex)]
-        after_user = self._engine.analyze(moves_after_user,
-                                          max_visits=self._visits,
-                                          include_ownership=True)
+        try:
+            after_user = self._engine.analyze(moves_after_user,
+                                              max_visits=self._visits,
+                                              include_ownership=True)
+        except KatagoError as exc:
+            if "illegal" in str(exc).lower():
+                raise ValueError(
+                    f"{vertex} は打てない手です(自殺手・コウなど)") from exc
+            raise  # エンジン障害は着手禁止と区別して 502 で返す
         user_loss = point_loss(prev["score_lead"], after_user.score_lead,
                                user_color)
         move_number = len(session_moves) + 1
@@ -112,38 +164,65 @@ class PracticeService:
                        move=vertex, player="user", point_loss=user_loss,
                        analysis_json=_snapshot(after_user))
 
-        engine_move, after_engine = self._engine_reply(
+        engine_move, last_analysis, moves_after_engine = self._engine_reply(
             session_id, moves_after_user, after_user, move_number)
 
         finished, result = self._maybe_finish(
-            session_id, prev, after_engine or after_user,
-            problem["region_coords"],
-            move_number + (1 if engine_move else 0))
+            session_id, prev, last_analysis, problem["region_coords"],
+            move_number + 1)
         return {
-            "user_move": {"move": vertex, "point_loss": user_loss,
-                          "verdict": verdict_for_loss(user_loss)},
             "engine_move": engine_move,
-            "score_lead": (after_engine or after_user).score_lead,
+            "stones": _stones_payload(moves_after_engine),
             "finished": finished,
             "result": result,
         }
 
+    def _pick_engine_move(self, after_user: Analysis,
+                          engine_color: str) -> str:
+        """最善±弱ランダム性で応手を選ぶ(閾値は目数)。"""
+        best = after_user.candidates[0]
+        def loss_of(c) -> float:
+            return (best.score_lead - c.score_lead if engine_color == "b"
+                    else c.score_lead - best.score_lead)
+        eligible = [c.move for c in after_user.candidates
+                    if loss_of(c) <= self._randomness + 1e-9]
+        return self._rng.choice(eligible)
+
     def _engine_reply(self, session_id: int, moves: list,
                       after_user: Analysis, move_number: int):
-        if not after_user.candidates:
-            return None, None
-        engine_vertex = after_user.candidates[0].move
+        """応手を必ず 1 手記録する(候補なし・解析失敗でもパリティを守る)。"""
         engine_color = _other(moves[-1][0])
-        after_engine = self._engine.analyze(
-            moves + [(engine_color, engine_vertex)],
-            max_visits=self._visits, include_ownership=True)
-        engine_loss = point_loss(after_user.score_lead,
-                                 after_engine.score_lead, engine_color)
+        if not after_user.candidates:
+            engine_vertex = "pass"
+            moves_after = moves + [(engine_color, engine_vertex)]
+            db.insert_move(self._conn, session_id,
+                           move_number=move_number + 1, move=engine_vertex,
+                           player="engine", point_loss=0.0,
+                           analysis_json=_snapshot(after_user))
+            return engine_vertex, after_user, moves_after
+
+        engine_vertex = self._pick_engine_move(after_user, engine_color)
+        moves_after = moves + [(engine_color, engine_vertex)]
+        try:
+            after_engine = self._engine.analyze(
+                moves_after, max_visits=self._visits, include_ownership=True)
+            engine_loss = point_loss(after_user.score_lead,
+                                     after_engine.score_lead, engine_color)
+            snapshot = _snapshot(after_engine)
+            last = after_engine
+        except KatagoError:
+            # 応手後の解析に失敗しても応手自体は記録し、手番の整合を守る
+            engine_loss = 0.0
+            snapshot = _snapshot(after_user)
+            last = after_user
         db.insert_move(self._conn, session_id, move_number=move_number + 1,
                        move=engine_vertex, player="engine",
-                       point_loss=engine_loss,
-                       analysis_json=_snapshot(after_engine))
-        return engine_vertex, after_engine
+                       point_loss=engine_loss, analysis_json=snapshot)
+        return engine_vertex, last, moves_after
+
+    def _total_user_loss(self, session_id: int) -> float:
+        moves = db.list_session_moves(self._conn, session_id)
+        return sum(m["point_loss"] for m in moves if m["player"] == "user")
 
     def _maybe_finish(self, session_id: int, prev: dict, last: Analysis,
                       region_coords: str, total_plies: int):
@@ -151,10 +230,21 @@ class PracticeService:
         settled = _ownership_settled(prev_own, last.ownership, region_coords)
         if total_plies < MAX_PLIES and not settled:
             return False, None
-        moves = db.list_session_moves(self._conn, session_id)
-        total_loss = sum(m["point_loss"] for m in moves
-                         if m["player"] == "user")
+        total_loss = self._total_user_loss(session_id)
         verdict = verdict_for_loss(total_loss)
         db.finish_session(self._conn, session_id, total_loss=total_loss,
                           verdict=verdict)
         return True, {"total_loss": total_loss, "verdict": verdict}
+
+    def finish(self, session_id: int) -> dict:
+        """ユーザー主導の途中終了。既に終了済みなら保存済み結果を返す。"""
+        with self._move_lock:
+            session, _, _ = self._load_state(session_id)
+            if session["finished_at"] is not None:
+                return {"total_loss": session["total_loss"],
+                        "verdict": session["verdict"]}
+            total_loss = self._total_user_loss(session_id)
+            verdict = verdict_for_loss(total_loss)
+            db.finish_session(self._conn, session_id, total_loss=total_loss,
+                              verdict=verdict)
+            return {"total_loss": total_loss, "verdict": verdict}

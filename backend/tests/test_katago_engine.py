@@ -87,3 +87,49 @@ def test_analyze_raises_katago_error_on_engine_error_response():
     engine = KatagoEngine(lambda: FakeProc(error_responder))
     with pytest.raises(KatagoError):
         engine.analyze([("b", "Z99")], max_visits=10)
+
+
+def test_analyze_wraps_repeated_process_death_in_katago_error():
+    """再起動後の再試行も失敗した場合、生の OSError ではなく KatagoError。"""
+
+    def dead_factory():
+        proc = FakeProc(echo_responder)
+        proc.killed = True  # 常に即死
+        return proc
+
+    engine = KatagoEngine(dead_factory)
+    with pytest.raises(KatagoError):
+        engine.analyze([("b", "Q16")], max_visits=10)
+
+
+def test_analyze_times_out_hung_process():
+    import threading
+
+    class HangingStdout:
+        def __init__(self, owner):
+            self.owner = owner
+
+        def readline(self) -> str:
+            # kill されるまでブロックし、kill されたら EOF を返す
+            self.owner.dead.wait(timeout=5)
+            return ""
+
+    class HangingProc:
+        def __init__(self):
+            self.dead = threading.Event()
+            self.stdin = type("W", (), {
+                "write": lambda *_: None, "flush": lambda *_: None})()
+            self.stdout = HangingStdout(self)
+
+        def poll(self):
+            return 1 if self.dead.is_set() else None
+
+        def kill(self):
+            self.dead.set()
+
+        def wait(self, timeout=None):
+            return 0
+
+    engine = KatagoEngine(HangingProc, timeout_sec=0.05)
+    with pytest.raises(KatagoError):
+        engine.analyze([("b", "Q16")], max_visits=10)

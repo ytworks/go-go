@@ -38,12 +38,30 @@ export interface SessionStart {
   >;
 }
 
+export interface Stone {
+  vertex: string;
+  color: "b" | "w";
+}
+
+export interface SessionResult {
+  total_loss: number;
+  verdict: string;
+}
+
 export interface MoveResult {
-  user_move: { move: string; point_loss: number; verdict: string };
   engine_move: string | null;
-  score_lead: number;
+  stones: Stone[];
   finished: boolean;
-  result: { total_loss: number; verdict: string } | null;
+  result: SessionResult | null;
+}
+
+export interface SessionState {
+  session_id: number;
+  problem: SessionStart["problem"];
+  stones: Stone[];
+  moves: { move_number: number; move: string; player: "user" | "engine" }[];
+  finished: boolean;
+  result: SessionResult | null;
 }
 
 export interface ReviewMove {

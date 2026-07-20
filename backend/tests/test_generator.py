@@ -72,7 +72,57 @@ def test_generate_problems_analyzes_and_stores():
     assert problems[0]["region"] == "corner"
     analysis = json.loads(problems[0]["analysis_json"])
     assert analysis["candidates"][0]["move"] == "C3"
-    assert problems[0]["difficulty"] == 2.5  # 2.0 - (-0.5)
+    assert problems[0]["difficulty"] == 2.5  # 黒番: 2.0 - (-0.5)
+
+
+def test_difficulty_is_positive_for_white_to_play():
+    # scoreLead は常に黒視点。白番の最善は黒リードが最小の手
+    analysis = Analysis(
+        score_lead=1.0, winrate=0.5,
+        candidates=(
+            MoveCandidate("C3", 1.0, 0.5, 50, ("C3",)),   # 白の最善
+            MoveCandidate("D5", 3.0, 0.6, 20, ("D5",)),   # 白には 2 目損
+        ),
+        ownership=None,
+    )
+    assert generator.difficulty_from(analysis, to_play="w") == 2.0
+    # 黒番は従来通り
+    analysis_b = Analysis(
+        score_lead=1.0, winrate=0.5,
+        candidates=(
+            MoveCandidate("C3", 2.0, 0.6, 50, ("C3",)),
+            MoveCandidate("D5", -0.5, 0.5, 20, ("D5",)),
+        ),
+        ownership=None,
+    )
+    assert generator.difficulty_from(analysis_b, to_play="b") == 2.5
+
+
+def test_generate_problems_stores_ownership_for_settlement():
+    conn = db.get_conn(":memory:")
+    for ext_id in ["1", "2"]:
+        db.insert_source_game(conn, source="ogs", external_id=ext_id,
+                              sgf=fight_game(0))
+
+    class OwnershipEngine:
+        def analyze(self, moves, *, max_visits, include_ownership=False):
+            assert include_ownership is True  # 決着判定の初期値に必要
+            return Analysis(
+                score_lead=1.0, winrate=0.5,
+                candidates=(MoveCandidate("C3", 1.0, 0.5, 10, ("C3",)),),
+                ownership=tuple([0.0] * 361))
+
+    generator.generate_problems(conn, OwnershipEngine(), max_problems=1)
+    stored = json.loads(db.list_problems(conn)[0]["analysis_json"])
+    assert stored["ownership"] is not None
+
+
+def test_collect_candidates_skips_handicap_games():
+    # 置石(AB/AW)入りの棋譜は局面再現が欠損するため生成対象外
+    handicap_sgf = "(;GM[1]FF[4]SZ[19]AB[pd][dp];W[cc];B[qq])"
+    games = [{"id": 1, "source": "ogs", "external_id": "1",
+              "sgf": handicap_sgf}]
+    assert generator.collect_candidates(games) == []
 
 
 def test_infer_theme_attack_when_opponent_stones_dominate():

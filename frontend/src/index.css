@@ -1,9 +1,184 @@
-body { font-family: system-ui, sans-serif; margin: 1rem auto; max-width: 720px; padding: 0 1rem; }
-nav { margin-bottom: 1rem; }
-.error { color: #c00; }
-.toolbar { display: flex; gap: 0.5rem; align-items: center; flex-wrap: wrap; }
-.problems { list-style: none; padding: 0; display: grid; gap: 0.4rem; }
-li.selected { background: #ffe9c7; }
-table { border-collapse: collapse; }
-td, th { border: 1px solid #ccc; padding: 0.4rem 0.8rem; }
-label { display: block; margin: 0.3rem 0; }
+/* go-go — 棋書スタイルのデザイントークン
+   和紙地 + 墨の明朝、朱は棋書で急所を示す色としてのみ使う */
+:root {
+  --washi: #efede4;      /* 地: 和紙 */
+  --washi-raised: #f7f5ee; /* カード面 */
+  --sumi: #211d18;       /* 墨: 本文 */
+  --usuzumi: #7d7768;    /* 薄墨: 補助テキスト */
+  --keisen: #d9d4c5;     /* 罫線 */
+  --shu: #b93a26;        /* 朱: 急所・主要アクション */
+  --ai: #3d5a73;         /* 藍: リンク・守り */
+  --kaya: #e0b264;       /* 榧: 盤 */
+
+  --font-display: "Hiragino Mincho ProN", "Yu Mincho", "Noto Serif JP", serif;
+  --font-body: "Hiragino Kaku Gothic ProN", "Yu Gothic", "Noto Sans JP",
+    system-ui, sans-serif;
+}
+
+* { box-sizing: border-box; }
+
+body {
+  margin: 0;
+  background: var(--washi);
+  color: var(--sumi);
+  font-family: var(--font-body);
+  font-size: 15px;
+  line-height: 1.7;
+}
+
+#root { max-width: 980px; margin: 0 auto; padding: 0 1.25rem 4rem; }
+
+/* ---- ヘッダー ---- */
+.site-header {
+  display: flex; align-items: center; gap: 0.9rem;
+  padding: 1.1rem 0 0.9rem;
+  border-bottom: 1px solid var(--keisen);
+  margin-bottom: 1.8rem;
+}
+.hanko {
+  width: 2.4rem; height: 2.4rem; flex: none;
+  display: grid; place-items: center;
+  background: var(--shu); color: #fff;
+  font-family: var(--font-display); font-size: 1.35rem; font-weight: 600;
+  border-radius: 6px;
+}
+.wordmark { font-family: var(--font-display); font-size: 1.15rem; }
+.wordmark small {
+  display: block; font-family: var(--font-body); font-size: 0.72rem;
+  color: var(--usuzumi); letter-spacing: 0.12em;
+}
+.site-nav { margin-left: auto; display: flex; gap: 1.2rem; }
+.site-nav a { color: var(--sumi); text-decoration: none; font-size: 0.9rem; }
+.site-nav a:hover { color: var(--shu); }
+
+h1 {
+  font-family: var(--font-display); font-weight: 600;
+  font-size: 1.45rem; letter-spacing: 0.02em;
+  margin: 0 0 0.4rem;
+}
+.lede { color: var(--usuzumi); font-size: 0.88rem; margin: 0 0 1.4rem; }
+
+a { color: var(--ai); }
+.error { color: var(--shu); }
+
+/* ---- ボタン ---- */
+button {
+  font-family: var(--font-body); font-size: 0.9rem;
+  padding: 0.45rem 1rem;
+  background: var(--washi-raised); color: var(--sumi);
+  border: 1px solid var(--keisen); border-radius: 6px;
+  cursor: pointer;
+}
+button:hover:not(:disabled) { border-color: var(--usuzumi); }
+button:disabled { opacity: 0.45; cursor: default; }
+button.primary {
+  background: var(--shu); border-color: var(--shu); color: #fff;
+}
+button.primary:hover:not(:disabled) { background: #a53321; }
+button:focus-visible, a:focus-visible {
+  outline: 2px solid var(--ai); outline-offset: 2px;
+}
+
+select {
+  font-family: var(--font-body); font-size: 0.9rem;
+  padding: 0.4rem 0.6rem; border: 1px solid var(--keisen);
+  border-radius: 6px; background: var(--washi-raised); color: var(--sumi);
+}
+
+.toolbar {
+  display: flex; gap: 0.8rem; align-items: center; flex-wrap: wrap;
+  margin: 1rem 0;
+}
+
+/* ---- 問題カード ---- */
+.problems {
+  list-style: none; padding: 0; margin: 1.2rem 0 0;
+  display: grid; gap: 1rem;
+  grid-template-columns: repeat(auto-fill, minmax(210px, 1fr));
+}
+.problem-card {
+  display: flex; flex-direction: column; gap: 0.6rem;
+  padding: 0.9rem; text-align: left;
+  background: var(--washi-raised);
+  border: 1px solid var(--keisen); border-radius: 10px;
+  transition: transform 0.12s ease, box-shadow 0.12s ease;
+}
+.problem-card:hover {
+  transform: translateY(-2px);
+  box-shadow: 0 6px 18px rgba(33, 29, 24, 0.12);
+  border-color: var(--usuzumi);
+}
+.problem-card .mini-board { width: 100%; border-radius: 6px; }
+.card-title { font-family: var(--font-display); font-size: 0.98rem; }
+.chips { display: flex; gap: 0.4rem; flex-wrap: wrap; }
+.chip {
+  font-size: 0.72rem; padding: 0.1rem 0.55rem;
+  border-radius: 999px; border: 1px solid var(--keisen);
+  color: var(--usuzumi);
+}
+.chip.attack { color: var(--shu); border-color: var(--shu); }
+.chip.defense { color: var(--ai); border-color: var(--ai); }
+
+.empty-state {
+  padding: 2.5rem 1rem; text-align: center; color: var(--usuzumi);
+  border: 1px dashed var(--keisen); border-radius: 10px; margin-top: 1.2rem;
+}
+
+/* ---- 練習・感想戦 ---- */
+.board { border-radius: 8px; box-shadow: 0 2px 10px rgba(33, 29, 24, 0.15); }
+
+.play-note { color: var(--usuzumi); font-size: 0.85rem; margin: 0 0 1rem; }
+
+.move-counter {
+  font-family: var(--font-display); font-size: 0.95rem;
+  min-width: 6.5rem;
+}
+.thinking { color: var(--usuzumi); font-size: 0.85rem; }
+.thinking::before {
+  content: ""; display: inline-block; width: 0.5em; height: 0.5em;
+  margin-right: 0.45em; border-radius: 50%; background: var(--shu);
+  animation: pulse 1.1s ease-in-out infinite;
+}
+@keyframes pulse { 50% { opacity: 0.25; } }
+@media (prefers-reduced-motion: reduce) {
+  .thinking::before { animation: none; }
+  .problem-card { transition: none; }
+}
+
+.review-layout { display: grid; gap: 1.4rem; grid-template-columns: 1fr; }
+@media (min-width: 860px) {
+  .review-layout { grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr); }
+}
+.result-line { margin: 0 0 1rem; }
+.result-line strong { font-family: var(--font-display); }
+
+.move-list { list-style: none; padding: 0; margin: 0.6rem 0; }
+.move-list li {
+  display: flex; gap: 0.6rem; align-items: baseline;
+  padding: 0.4rem 0.6rem; border-radius: 6px; cursor: pointer;
+  border-left: 3px solid transparent;
+}
+.move-list li:hover { background: var(--washi-raised); }
+.move-list li.selected {
+  background: var(--washi-raised); border-left-color: var(--shu);
+}
+.loss-badge {
+  font-size: 0.75rem; padding: 0 0.5rem; border-radius: 999px;
+  border: 1px solid var(--keisen); color: var(--usuzumi); white-space: nowrap;
+}
+.loss-badge.ok { color: #8a6d1f; border-color: #c9a94e; }
+.loss-badge.bad { color: var(--shu); border-color: var(--shu); }
+
+label { display: inline-flex; align-items: center; gap: 0.35rem;
+  margin-right: 1rem; font-size: 0.85rem; }
+
+/* ---- 統計 ---- */
+table { border-collapse: collapse; width: 100%; max-width: 560px; }
+th {
+  font-family: var(--font-display); font-weight: 600; text-align: left;
+  border-bottom: 2px solid var(--sumi); padding: 0.5rem 0.8rem;
+}
+td {
+  border-bottom: 1px solid var(--keisen); padding: 0.5rem 0.8rem;
+  font-variant-numeric: tabular-nums;
+}

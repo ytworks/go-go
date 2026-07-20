@@ -57,6 +57,22 @@ def test_insert_source_game_rejects_duplicates():
     assert dup is None
 
 
+def test_list_sessions_returns_history_with_problem_info():
+    conn = make_conn()
+    pid = db.insert_problem(conn, sgf="(;)", region="corner", region_coords="0,0,8,8",
+                            to_play="b", theme="attack", difficulty=1.5,
+                            analysis_json="{}", source_meta="{}")
+    sid1 = db.insert_session(conn, pid)
+    sid2 = db.insert_session(conn, pid)
+    db.finish_session(conn, sid1, total_loss=2.0, verdict="ok")
+    rows = db.list_sessions(conn)
+    assert [r["id"] for r in rows] == [sid2, sid1]  # 新しい順
+    finished = next(r for r in rows if r["id"] == sid1)
+    assert finished["verdict"] == "ok"
+    assert finished["region"] == "corner"
+    assert finished["theme"] == "attack"
+
+
 def test_stats_by_theme_aggregates_finished_sessions():
     conn = make_conn()
     pid = db.insert_problem(conn, sgf="(;)", region="corner", region_coords="0,0,8,8",

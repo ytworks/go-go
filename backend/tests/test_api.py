@@ -54,18 +54,71 @@ def test_list_and_get_problems():
     assert missing.json()["success"] is False
 
 
-def test_session_flow_start_move_review():
+def test_session_flow_start_state_move_finish_review():
     client = setup_app()
     pid = seed_problem(client)
     started = client.post("/api/sessions", json={"problem_id": pid}).json()
     sid = started["data"]["session_id"]
+
+    # 状態取得(リロード復元用)
+    state = client.get(f"/api/sessions/{sid}").json()
+    assert state["success"] is True
+    assert state["data"]["problem"]["id"] == pid
+    assert state["data"]["finished"] is False
+
     moved = client.post(f"/api/sessions/{sid}/moves",
                         json={"move": "C3"}).json()
     assert moved["success"] is True
     assert moved["data"]["engine_move"] == "D5"
+    # 練習中のレスポンスに評価情報は含まれない
+    assert "user_move" not in moved["data"]
+    assert "score_lead" not in moved["data"]
+    assert {"vertex": "C3", "color": "b"} in moved["data"]["stones"]
+
+    # 手動終了 → 振り返り
+    finished = client.post(f"/api/sessions/{sid}/finish").json()
+    assert finished["success"] is True
+    assert finished["data"]["verdict"] in ("best", "ok", "bad")
     review = client.get(f"/api/sessions/{sid}/review").json()
     assert review["data"]["problem"]["id"] == pid
     assert len(review["data"]["moves"]) == 2
+    assert "point_loss" in review["data"]["moves"][0]
+
+
+def test_session_history_endpoint_lists_sessions():
+    client = setup_app()
+    pid = seed_problem(client)
+    sid = client.post("/api/sessions",
+                      json={"problem_id": pid}).json()["data"]["session_id"]
+    client.post(f"/api/sessions/{sid}/finish")
+    history = client.get("/api/sessions").json()
+    assert history["success"] is True
+    assert history["data"][0]["id"] == sid
+    assert history["data"][0]["verdict"] is not None
+    assert history["data"][0]["theme"] == "attack"
+
+
+def test_session_state_404_for_unknown_id():
+    client = setup_app()
+    assert client.get("/api/sessions/999").status_code == 404
+    assert client.post("/api/sessions/999/finish").status_code == 404
+
+
+def test_illegal_move_from_engine_returns_400():
+    from app.katago.protocol import KatagoError
+
+    class IllegalEngine:
+        def analyze(self, moves, *, max_visits, include_ownership=False):
+            raise KatagoError("illegal move")
+
+    client = setup_app()
+    pid = seed_problem(client)
+    app.state.service = PracticeService(app.state.conn, IllegalEngine())
+    sid = client.post("/api/sessions",
+                      json={"problem_id": pid}).json()["data"]["session_id"]
+    res = client.post(f"/api/sessions/{sid}/moves", json={"move": "A1"})
+    assert res.status_code == 400
+    assert res.json()["success"] is False
 
 
 def test_invalid_move_returns_400():
