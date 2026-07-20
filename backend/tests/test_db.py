@@ -1,0 +1,70 @@
+from app import db
+
+
+def make_conn():
+    return db.get_conn(":memory:")
+
+
+def test_insert_and_get_problem_roundtrip():
+    conn = make_conn()
+    pid = db.insert_problem(
+        conn, sgf="(;GM[1]SZ[19])", region="corner", region_coords="0,0,8,8",
+        to_play="b", theme="attack", difficulty=2.5,
+        analysis_json="{}", source_meta="{}",
+    )
+    got = db.get_problem(conn, pid)
+    assert got is not None
+    assert got["region"] == "corner"
+    assert got["theme"] == "attack"
+    assert db.get_problem(conn, 9999) is None
+
+
+def test_list_problems_filters_by_theme_and_region():
+    conn = make_conn()
+    db.insert_problem(conn, sgf="(;)", region="corner", region_coords="0,0,8,8",
+                      to_play="b", theme="attack", difficulty=1.0,
+                      analysis_json="{}", source_meta="{}")
+    db.insert_problem(conn, sgf="(;)", region="side", region_coords="6,0,12,5",
+                      to_play="w", theme="defense", difficulty=1.0,
+                      analysis_json="{}", source_meta="{}")
+    assert len(db.list_problems(conn)) == 2
+    assert len(db.list_problems(conn, theme="attack")) == 1
+    assert len(db.list_problems(conn, region="side")) == 1
+
+
+def test_session_and_moves_lifecycle():
+    conn = make_conn()
+    pid = db.insert_problem(conn, sgf="(;)", region="corner", region_coords="0,0,8,8",
+                            to_play="b", theme="attack", difficulty=1.0,
+                            analysis_json="{}", source_meta="{}")
+    sid = db.insert_session(conn, pid)
+    db.insert_move(conn, sid, move_number=1, move="Q16", player="user",
+                   point_loss=0.4, analysis_json="{}")
+    db.insert_move(conn, sid, move_number=2, move="R14", player="engine",
+                   point_loss=0.0, analysis_json="{}")
+    db.finish_session(conn, sid, total_loss=0.4, verdict="best")
+    session = db.get_session(conn, sid)
+    assert session["verdict"] == "best"
+    moves = db.list_session_moves(conn, sid)
+    assert [m["move"] for m in moves] == ["Q16", "R14"]
+
+
+def test_insert_source_game_rejects_duplicates():
+    conn = make_conn()
+    first = db.insert_source_game(conn, source="ogs", external_id="g1", sgf="(;)")
+    dup = db.insert_source_game(conn, source="ogs", external_id="g1", sgf="(;)")
+    assert first is not None
+    assert dup is None
+
+
+def test_stats_by_theme_aggregates_finished_sessions():
+    conn = make_conn()
+    pid = db.insert_problem(conn, sgf="(;)", region="corner", region_coords="0,0,8,8",
+                            to_play="b", theme="attack", difficulty=1.0,
+                            analysis_json="{}", source_meta="{}")
+    for verdict, loss in [("best", 0.5), ("bad", 5.0)]:
+        sid = db.insert_session(conn, pid)
+        db.finish_session(conn, sid, total_loss=loss, verdict=verdict)
+    rows = db.stats_by_theme(conn)
+    assert rows[0]["attempts"] == 2
+    assert rows[0]["best_rate"] == 0.5
