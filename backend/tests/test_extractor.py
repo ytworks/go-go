@@ -20,6 +20,20 @@ def corner_fight(n: int) -> list[str]:
     return [gtp_from_rc(*cells[i % len(cells)]) for i in range(n)]
 
 
+def test_find_fight_windows_respects_move_range_override():
+    # 序盤プロファイル: 手数 12〜50 の範囲だけを対象にできる
+    moves = alternating(scattered_opening(12) + corner_fight(8) +
+                        scattered_opening(20))
+    default_windows = find_fight_windows(moves)
+    assert default_windows == []  # 既定では手数 20 未満は対象外
+    opening_windows = find_fight_windows(moves, min_move=12, max_move=50)
+    assert len(opening_windows) == 1
+    assert opening_windows[0].start_index == 12
+    # max_move より後の戦いは対象外
+    late = alternating(scattered_opening(60) + corner_fight(8))
+    assert find_fight_windows(late, min_move=12, max_move=50) == []
+
+
 def test_find_fight_windows_detects_corner_fight():
     moves = alternating(scattered_opening(MIN_MOVE_INDEX) + corner_fight(8))
     windows = find_fight_windows(moves)

@@ -42,6 +42,13 @@ describe("Board", () => {
     expect(nums).toEqual(["1", "2"]);
   });
 
+  it("renders a played-move marker on an empty vertex", () => {
+    const { container } = render(
+      <Board stones={[]} playedMarker="C3" />,
+    );
+    expect(container.querySelector("path.played-marker")).toBeInTheDocument();
+  });
+
   it("renders candidate marks with loss labels", () => {
     const { container } = render(
       <Board stones={[]} candidates={[

@@ -27,7 +27,13 @@ class Candidate:
     source_meta: str
 
 
-def collect_candidates(games: list[dict]) -> list[Candidate]:
+def collect_candidates(games: list[dict], *, min_move: int | None = None,
+                       max_move: int | None = None) -> list[Candidate]:
+    window_range = {}
+    if min_move is not None:
+        window_range["min_move"] = min_move
+    if max_move is not None:
+        window_range["max_move"] = max_move
     candidates: list[Candidate] = []
     for game in games:
         sgf_text = game["sgf"]
@@ -40,7 +46,7 @@ def collect_candidates(games: list[dict]) -> list[Candidate]:
         except ValueError as exc:
             logger.warning("skip game %s: %s", game.get("external_id"), exc)
             continue
-        for window in find_fight_windows(moves):
+        for window in find_fight_windows(moves, **window_range):
             prefix = tuple(moves[:window.start_index])
             to_play = moves[window.start_index][0]
             key = pattern_key(stones_at(list(prefix)), window.region, to_play)
@@ -123,9 +129,13 @@ def _analysis_to_json(analysis: Analysis) -> str:
 
 
 def generate_problems(conn: sqlite3.Connection, engine, *, max_problems: int,
-                      visits: int = 100, min_frequency: int = 2) -> int:
+                      visits: int = 100, min_frequency: int = 2,
+                      min_move: int | None = None,
+                      max_move: int | None = None,
+                      min_difficulty: float = 0.0) -> int:
     games = db.list_source_games(conn)
-    candidates = collect_candidates(games)
+    candidates = collect_candidates(games, min_move=min_move,
+                                    max_move=max_move)
     # 頻出優先の順序で全候補を走査し、品質を満たすものだけ採用する
     ordered = select_frequent(candidates, max_problems=len(candidates),
                               min_frequency=min_frequency)
@@ -146,12 +156,17 @@ def generate_problems(conn: sqlite3.Connection, engine, *, max_problems: int,
         if not passes_quality(analysis, region, to_play, stones):
             logger.info("skip low-quality candidate %s", candidate.source_meta)
             continue
+        difficulty = max(difficulty_from(analysis, to_play=to_play), 0.0)
+        if difficulty < min_difficulty:
+            logger.info("skip below min_difficulty candidate %s",
+                        candidate.source_meta)
+            continue
         theme = infer_theme(stones, region, to_play)
         db.insert_problem(
             conn, sgf=sgf_from_moves(moves), region=region.kind,
             region_coords=",".join(map(str, region.rect)), to_play=to_play,
             theme=theme,
-            difficulty=max(difficulty_from(analysis, to_play=to_play), 0.0),
+            difficulty=difficulty,
             analysis_json=_analysis_to_json(analysis),
             source_meta=candidate.source_meta,
         )

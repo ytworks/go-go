@@ -14,7 +14,14 @@ if not db.list_problems(conn):
     db.insert_problem(
         conn, sgf=sgf_from_moves(MOVES), region="corner",
         region_coords="0,0,8,8", to_play="b", theme="attack", difficulty=2.0,
-        analysis_json=json.dumps({"score_lead": 0.0, "winrate": 0.5,
-                                  "candidates": []}),
+        analysis_json=json.dumps({
+            "score_lead": 0.0, "winrate": 0.5,
+            "candidates": [
+                {"move": "C2", "score_lead": 0.0, "winrate": 0.5,
+                 "visits": 50, "pv": ["C2", "B2"]},
+                {"move": "F3", "score_lead": -1.5, "winrate": 0.45,
+                 "visits": 20, "pv": ["F3"]},
+            ],
+            "ownership": None}),
         source_meta=json.dumps({"source": "seed"}))
 print("problems:", len(db.list_problems(conn)))

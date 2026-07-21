@@ -195,6 +195,31 @@ def test_generate_problems_skips_low_quality_positions():
     assert stored == 0
 
 
+def test_collect_candidates_accepts_move_range_override():
+    # fight_game は手数 20 から戦い。範囲外を指定すると候補ゼロになる
+    games = [{"id": 1, "source": "ogs", "external_id": "1",
+              "sgf": fight_game(0)}]
+    default = generator.collect_candidates(games)
+    assert [c.window.start_index for c in default] == [20]
+    # 範囲を前に広げると、より早い手数の窓が見つかる(範囲指定が効いている)
+    shifted = generator.collect_candidates(games, min_move=10, max_move=50)
+    assert shifted[0].window.start_index < 20
+    none = generator.collect_candidates(games, min_move=10, max_move=18)
+    assert none == []
+
+
+def test_generate_problems_enforces_min_difficulty():
+    conn = db.get_conn(":memory:")
+    for ext_id in ["1", "2"]:
+        db.insert_source_game(conn, source="ogs", external_id=ext_id,
+                              sgf=fight_game(0))
+    # StubEngine の難易度は 2.5(黒番)。それを超える下限だと採用されない
+    assert generator.generate_problems(conn, StubEngine(), max_problems=5,
+                                       min_difficulty=3.0) == 0
+    assert generator.generate_problems(conn, StubEngine(), max_problems=5,
+                                       min_difficulty=2.0) == 1
+
+
 def test_infer_theme_attack_when_opponent_stones_dominate():
     from app.problems.extractor import REGIONS
     region = next(r for r in REGIONS if r.name == "corner_ll")

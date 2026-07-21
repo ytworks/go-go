@@ -16,6 +16,7 @@ export interface ProblemAnalysis {
   score_lead: number;
   winrate: number;
   candidates: MoveCandidate[];
+  ownership?: number[] | null;
 }
 
 export interface Problem {

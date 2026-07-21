@@ -65,20 +65,15 @@ export default function Review() {
       .map((p, i) => [p.vertex, i + 1] as const)
       .filter(([vertex]) => vertex !== "pass"));
 
-  // i 手目(1-indexed)を打つ「前」の解析 = 最善手比較の根拠
-  const prevAnalysis = (i: number): ProblemAnalysis =>
-    i <= 1 ? data.problem.analysis : data.moves[i - 2].analysis;
-  const selectedMove = index > 0 ? data.moves[index - 1] : null;
-  const bestPv = selectedMove && showPv
-    ? prevAnalysis(index).candidates[0]?.pv ?? []
-    : [];
-  const ownership = selectedMove?.analysis.ownership ?? null;
-
-  // 表示中の局面そのものの解析(次の一手の候補)
+  // 表示中の局面そのものの解析。候補手=「これから打つ手」の選択肢
   const currentAnalysis: ProblemAnalysis =
     index === 0 ? data.problem.analysis : data.moves[index - 1].analysis;
   const nextColor: "b" | "w" =
     index % 2 === 0 ? toPlay : toPlay === "b" ? "w" : "b";
+  // この局面で実際に打たれた手(最終図では undefined)
+  const upcoming = index < total ? data.moves[index] : null;
+  const bestPv = showPv ? currentAnalysis.candidates[0]?.pv ?? [] : [];
+  const ownership = currentAnalysis.ownership ?? null;
   const best = currentAnalysis.candidates[0];
   const candidateMarks = best === undefined ? [] :
     currentAnalysis.candidates.map((c) => ({
@@ -124,9 +119,6 @@ export default function Review() {
     }
   };
 
-  const bestOfPrev = selectedMove
-    ? prevAnalysis(index).candidates[0]?.move : undefined;
-
   return (
     <div>
       <div className="page-head">
@@ -144,10 +136,11 @@ export default function Review() {
           <Board stones={stones} highlightRect={rect}
                  lastMove={index > 0 ? sessionPlies[index - 1]?.vertex
                    : baseMoves[baseMoves.length - 1]?.vertex}
-                 pv={showPv && index > 0 ? bestPv.slice(0, 5) : undefined}
-                 pvFirstColor={index > 0 ? sessionPlies[index - 1].color : "b"}
+                 pv={showPv ? bestPv.slice(0, 5) : undefined}
+                 pvFirstColor={nextColor}
                  candidates={showCandidates ? candidateMarks : undefined}
                  moveNumbers={moveNumbers}
+                 playedMarker={upcoming?.move}
                  ownership={showOwnership && ownership ? ownership : undefined} />
           <div className="board-nav">
             <button onClick={() => setIndex(0)} disabled={index === 0}
@@ -155,7 +148,7 @@ export default function Review() {
             <button onClick={() => step(-1)} disabled={index === 0}
                     aria-label="1手戻る">◀</button>
             <span className="move-counter">
-              {index === 0 ? "出題図" : `第 ${index} 手`} / {total} 手
+              {index < total ? `第 ${index + 1} 手を打つ局面` : "最終図"}
             </span>
             <button onClick={() => step(1)} disabled={index >= total}
                     aria-label="1手進む">▶</button>
@@ -182,33 +175,33 @@ export default function Review() {
           </div>
         </div>
         <div className="review-side">
-          {selectedMove ? (
+          {upcoming ? (
             <div className="move-card">
-              <strong>第 {index} 手 —
-                {selectedMove.player === "user" ? " あなた" : " KataGo"}の
-                {selectedMove.move}</strong>
-              <span className={lossBadgeClass(selectedMove.point_loss)}>
-                損 {selectedMove.point_loss.toFixed(1)} 目
+              <strong>第 {index + 1} 手 —
+                {upcoming.player === "user" ? " あなた" : " KataGo"}は
+                {upcoming.move} に打った(▲)</strong>
+              <span className={lossBadgeClass(upcoming.point_loss)}>
+                損 {upcoming.point_loss.toFixed(1)} 目
               </span>
-              {selectedMove.player === "user" &&
-                selectedMove.point_loss >= 1 && bestOfPrev && (
-                <p>この局面の最善は <strong>{bestOfPrev}</strong> でした。
-                  「読み筋を表示」で進行を確認できます。</p>
-              )}
+              <p>盤上の色付き数字がこの局面の選択肢です(数字は最善比の損)。
+                {upcoming.player === "user" && upcoming.point_loss >= 1 &&
+                  best !== undefined && (
+                  <> 最善は <strong>{best.move}</strong> でした。</>
+                )}
+              </p>
             </div>
           ) : (
             <div className="move-card">
-              <strong>出題図</strong>
-              <p>盤上の色付き数字が候補手です(数字は最善比の損)。
-                緑がこの局面の急所です。</p>
+              <strong>最終図</strong>
+              <p>攻防の結果です。◀ で各手の選択肢に戻れます。</p>
             </div>
           )}
           <ScoreGraph points={points} selected={index} onSelect={setIndex} />
           <ol className="move-list">
             {data.moves.map((m, i) => (
               <li key={m.move_number}
-                  className={index === i + 1 ? "selected" : ""}
-                  onClick={() => setIndex(i + 1)}>
+                  className={index === i ? "selected" : ""}
+                  onClick={() => setIndex(i)}>
                 <span>{m.move_number}.</span>
                 <span>{m.player === "user" ? "あなた" : "KataGo"} {m.move}</span>
                 <span className={lossBadgeClass(m.point_loss)}>
