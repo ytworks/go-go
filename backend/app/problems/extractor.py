@@ -57,10 +57,14 @@ def _region_hit(moves: list[tuple[str, str]], start: int) -> Region | None:
     return None
 
 
-def find_fight_windows(moves: list[tuple[str, str]]) -> list[FightWindow]:
+def find_fight_windows(moves: list[tuple[str, str]], *,
+                       min_move: int = MIN_MOVE_INDEX,
+                       max_move: int = MAX_MOVE_INDEX) -> list[FightWindow]:
+    """戦いの窓を検出する。min_move/max_move で対象手数範囲を上書きできる
+    (序盤=定石直後プロファイル等)。"""
     windows: list[FightWindow] = []
-    index = MIN_MOVE_INDEX
-    last = min(len(moves), MAX_MOVE_INDEX) - FIGHT_WINDOW
+    index = min_move
+    last = min(len(moves), max_move) - FIGHT_WINDOW
     while index <= last:
         region = _region_hit(moves, index)
         if region is None:

@@ -34,6 +34,8 @@ export interface BoardProps {
   candidates?: CandidateMark[];
   /** 石に重ねる手数番号(検討モード用)。vertex → 手数 */
   moveNumbers?: Record<string, number>;
+  /** この局面で実際に打たれた点(候補手との比較用の ▲ マーカー) */
+  playedMarker?: string;
   ownership?: number[];
   onPlay?: (vertex: string) => void;
 }
@@ -48,7 +50,7 @@ const LINES = Array.from({ length: SIZE }, (_, i) => i);
 
 export default function Board({
   stones, lastMove, highlightRect, pv, pvFirstColor = "b", candidates,
-  moveNumbers, ownership, onPlay,
+  moveNumbers, playedMarker, ownership, onPlay,
 }: BoardProps) {
   const occupied = new Set(stones.map((s) => s.vertex));
 
@@ -129,6 +131,28 @@ export default function Board({
           </g>
         );
       })}
+      {playedMarker && playedMarker !== "pass" && (() => {
+        const { x, y } = gtpToXy(playedMarker);
+        const size = CELL * 0.36;
+        return (
+          <path className="played-marker"
+                d={`M ${px(x)} ${px(y) - size}
+                    L ${px(x) - size} ${px(y) + size * 0.8}
+                    L ${px(x) + size} ${px(y) + size * 0.8} Z`}
+                fill="none" stroke="var(--sumi, #211d18)" strokeWidth={2.5} />
+        );
+      })()}
+      {playedMarker && playedMarker !== "pass" && (() => {
+        const { x, y } = gtpToXy(playedMarker);
+        const size = CELL * 0.36;
+        return (
+          <path className="played-marker"
+                d={`M ${px(x)} ${px(y) - size}
+                    L ${px(x) - size} ${px(y) + size * 0.8}
+                    L ${px(x) + size} ${px(y) + size * 0.8} Z`}
+                fill="none" stroke="var(--sumi, #211d18)" strokeWidth={2.5} />
+        );
+      })()}
       {pv?.map((vertex, i) => {
         const { x, y } = gtpToXy(vertex);
         const isBlackStone = (i % 2 === 0) === (pvFirstColor === "b");

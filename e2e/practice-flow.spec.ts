@@ -16,8 +16,12 @@ test("問題選択 → 攻防 → 感想戦", async ({ page }) => {
   await expect(page.getByText(/第 2 手/)).toBeVisible({ timeout: 150_000 });
   await expect(page.getByText(/損/)).toHaveCount(0); // 即時評価なし
 
-  // 「終了して感想戦へ」で感想戦モードへ遷移し、初めて評価が見える
+  // 「終了して感想戦へ」→ 結果スタンプ演出 → 感想戦
   await page.getByRole("button", { name: "終了して感想戦へ" }).click();
+  const splash = page.locator(".result-splash");
+  await expect(splash).toBeVisible({ timeout: 60_000 });
+  await expect(splash.locator(".splash-label")).toHaveText(/最善|許容|失敗/);
+  await expect(splash).toBeHidden({ timeout: 10_000 }); // 自動で閉じる
   await expect(page.getByRole("heading", { name: /感想戦/ }))
     .toBeVisible({ timeout: 60_000 });
   await expect(page.getByText(/結果:/)).toBeVisible();

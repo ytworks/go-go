@@ -40,6 +40,10 @@ def main() -> None:
     parser = argparse.ArgumentParser()
     parser.add_argument("--target", type=int, default=1000)
     parser.add_argument("--visits", type=int, default=80)
+    # 序盤(定石直後)プロファイル用: 対象手数範囲と最低難易度
+    parser.add_argument("--min-move", type=int, default=None)
+    parser.add_argument("--max-move", type=int, default=None)
+    parser.add_argument("--min-difficulty", type=float, default=0.0)
     # ビルド DB は data/ に置き、中断しても取得済み棋譜・生成済み問題を再利用する
     parser.add_argument("--db", default="/app/data/dataset_build.db")
     parser.add_argument("--out", default="/app/data/problems_seed.json.gz")
@@ -72,7 +76,10 @@ def main() -> None:
         start = time.time()
         stored = generate_problems(conn, engine,
                                    max_problems=args.target - have,
-                                   visits=args.visits)
+                                   visits=args.visits,
+                                   min_move=args.min_move,
+                                   max_move=args.max_move,
+                                   min_difficulty=args.min_difficulty)
         logger.info("generated %d problems in %.0fs", stored,
                     time.time() - start)
     finally:
