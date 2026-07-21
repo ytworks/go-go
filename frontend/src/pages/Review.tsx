@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { Link, useNavigate, useParams } from "react-router-dom";
+import { Link, useLocation, useNavigate, useParams } from "react-router-dom";
 import { apiGet, apiPost } from "../api/client";
 import Board from "../components/Board";
+import ResultSplash from "../components/ResultSplash";
 import ScoreGraph from "../components/ScoreGraph";
 import { boardFromMoves } from "../go";
 import { movesFromSgf } from "../sgf";
@@ -20,6 +21,11 @@ function lossBadgeClass(loss: number): string {
 export default function Review() {
   const { sessionId } = useParams();
   const navigate = useNavigate();
+  const location = useLocation();
+  const justFinished =
+    (location.state as { justFinished?: boolean } | null)?.justFinished ??
+    false;
+  const [showSplash, setShowSplash] = useState(justFinished);
   const [data, setData] = useState<ReviewData | null>(null);
   const [index, setIndex] = useState(0); // 0 = 出題局面
   const [showCandidates, setShowCandidates] = useState(true);
@@ -121,6 +127,12 @@ export default function Review() {
 
   return (
     <div>
+      {showSplash && data.session.verdict && data.session.total_loss !== null
+        && (
+        <ResultSplash verdict={data.session.verdict}
+                      totalLoss={data.session.total_loss}
+                      onDone={() => setShowSplash(false)} />
+      )}
       <div className="page-head">
         <h1>感想戦 — セッション #{data.session.id}</h1>
         {data.session.verdict && data.session.total_loss !== null && (

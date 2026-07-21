@@ -210,6 +210,55 @@ select {
 label { display: inline-flex; align-items: center; gap: 0.35rem;
   margin-right: 1rem; font-size: 0.85rem; }
 
+/* ---- 結果スタンプ演出 ---- */
+.result-splash {
+  position: fixed; inset: 0; z-index: 50;
+  display: flex; flex-direction: column; align-items: center;
+  justify-content: center; gap: 1rem;
+  background: rgba(239, 237, 228, 0.92);
+  cursor: pointer;
+  animation: splash-fade-in 0.25s ease-out;
+}
+.splash-stamp {
+  width: 11rem; height: 11rem;
+  display: grid; place-items: center;
+  border: 6px solid; border-radius: 14px;
+  transform: rotate(-7deg);
+  animation: stamp-press 0.55s cubic-bezier(0.2, 1.6, 0.4, 1);
+}
+.splash-label {
+  font-family: var(--font-display); font-size: 4.2rem; font-weight: 600;
+  letter-spacing: 0.1em;
+}
+.splash-best .splash-stamp { border-color: #2e7d55; color: #2e7d55;
+  background: rgba(46, 125, 85, 0.07); }
+.splash-ok .splash-stamp { border-color: #b8860b; color: #8a6d1f;
+  background: rgba(184, 134, 11, 0.07); }
+.splash-bad .splash-stamp { border-color: var(--shu); color: var(--shu);
+  background: rgba(185, 58, 38, 0.07); }
+.splash-loss {
+  margin: 0; font-family: var(--font-display); font-size: 1.2rem;
+  animation: splash-rise 0.5s 0.35s ease-out backwards;
+}
+.splash-hint {
+  margin: 0; color: var(--usuzumi); font-size: 0.8rem;
+  animation: splash-rise 0.5s 0.6s ease-out backwards;
+}
+@keyframes stamp-press {
+  0% { transform: rotate(-16deg) scale(2.4); opacity: 0; }
+  60% { transform: rotate(-7deg) scale(0.96); opacity: 1; }
+  100% { transform: rotate(-7deg) scale(1); }
+}
+@keyframes splash-fade-in { from { opacity: 0; } }
+@keyframes splash-rise {
+  from { opacity: 0; transform: translateY(0.5rem); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .result-splash, .splash-stamp, .splash-loss, .splash-hint {
+    animation: none;
+  }
+}
+
 /* ---- 統計 ---- */
 table { border-collapse: collapse; width: 100%; max-width: 560px; }
 th {

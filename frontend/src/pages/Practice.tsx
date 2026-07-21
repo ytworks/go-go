@@ -47,7 +47,8 @@ export default function Practice() {
   const problem = state.problem;
 
   const goReview = (result: SessionResult | null) => {
-    navigate(`/review/${sessionId}`, { state: { result } });
+    // justFinished: 感想戦側で結果スタンプ演出を出すためのフラグ
+    navigate(`/review/${sessionId}`, { state: { result, justFinished: true } });
   };
 
   const play = async (vertex: string) => {
