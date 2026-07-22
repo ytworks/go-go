@@ -26,7 +26,6 @@ export interface CandidateMark {
 export interface BoardProps {
   stones: { vertex: string; color: "b" | "w" }[];
   lastMove?: string;
-  highlightRect?: [number, number, number, number];
   pv?: string[];
   /** PV の 1 手目を打つ側の色(省略時は黒) */
   pvFirstColor?: "b" | "w";
@@ -49,7 +48,7 @@ function candidateColor(loss: number): string {
 const LINES = Array.from({ length: SIZE }, (_, i) => i);
 
 export default function Board({
-  stones, lastMove, highlightRect, pv, pvFirstColor = "b", candidates,
+  stones, lastMove, pv, pvFirstColor = "b", candidates,
   moveNumbers, playedMarker, ownership, onPlay,
 }: BoardProps) {
   const occupied = new Set(stones.map((s) => s.vertex));
@@ -85,17 +84,6 @@ export default function Board({
         <circle key={`s${sx}-${sy}`} cx={px(sx)} cy={px(sy)} r={3}
                 fill="#5a4318" />
       )))}
-      {highlightRect && (() => {
-        const [c0, r0, c1, r1] = highlightRect;
-        const yTop = SIZE - 1 - r1;
-        return (
-          <rect className="highlight" x={px(c0) - CELL / 2}
-                y={px(yTop) - CELL / 2}
-                width={(c1 - c0 + 1) * CELL} height={(r1 - r0 + 1) * CELL}
-                fill="none" stroke="#d22" strokeWidth={3}
-                strokeDasharray="8 4" />
-        );
-      })()}
       {stones.map(({ vertex, color }) => {
         const { x, y } = gtpToXy(vertex);
         const number = moveNumbers?.[vertex];

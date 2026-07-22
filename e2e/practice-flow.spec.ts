@@ -4,8 +4,8 @@ test("問題選択 → 攻防 → 感想戦", async ({ page }) => {
   await page.goto("/");
   await expect(page.getByRole("heading", { name: "問題一覧" })).toBeVisible();
 
-  // シード済み問題カードを開始
-  await page.getByRole("button", { name: /隅の/ }).first().click();
+  // 先頭の問題カードを開始
+  await page.getByRole("button", { name: /#\d+ (攻め|守り)/ }).first().click();
   await expect(page.getByRole("heading", { name: /攻防練習/ })).toBeVisible();
 
   // 練習中は評価が表示されないことを確認

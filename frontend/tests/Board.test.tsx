@@ -63,11 +63,10 @@ describe("Board", () => {
     expect(labels).toEqual(["0.0", "1.4"]);
   });
 
-  it("renders highlight rect and pv numbers", () => {
+  it("renders pv numbers", () => {
     const { container } = render(
-      <Board stones={[]} highlightRect={[0, 0, 8, 8]} pv={["C3", "D3"]} />,
+      <Board stones={[]} pv={["C3", "D3"]} />,
     );
-    expect(container.querySelector("rect.highlight")).toBeInTheDocument();
     const pvNums = [...container.querySelectorAll("text.pv-num")]
       .map((t) => t.textContent);
     expect(pvNums).toEqual(["1", "2"]);

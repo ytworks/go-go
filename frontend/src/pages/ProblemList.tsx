@@ -5,7 +5,6 @@ import MiniBoard from "../components/MiniBoard";
 import type { GenerationStatus, Problem, ProblemPage, SessionStart } from "../types";
 
 const THEME_LABEL: Record<string, string> = { attack: "攻め", defense: "守り" };
-const REGION_LABEL: Record<string, string> = { corner: "隅", side: "辺" };
 const POLL_MS = 3000;
 const PAGE_SIZE = 24;
 
@@ -93,9 +92,6 @@ export default function ProblemList() {
     }
   };
 
-  const rectOf = (p: Problem) =>
-    p.region_coords.split(",").map(Number) as [number, number, number, number];
-
   return (
     <div>
       <h1>問題一覧</h1>
@@ -153,13 +149,12 @@ export default function ProblemList() {
         {page?.items.map((p) => (
           <li key={p.id}>
             <button className="problem-card" onClick={() => start(p.id)}>
-              <MiniBoard sgf={p.sgf} highlightRect={rectOf(p)} />
+              <MiniBoard sgf={p.sgf} />
               <span className="card-title">
-                #{p.id} {REGION_LABEL[p.region]}の{THEME_LABEL[p.theme]}
+                #{p.id} {THEME_LABEL[p.theme]}
               </span>
               <span className="chips">
                 <span className={`chip ${p.theme}`}>{THEME_LABEL[p.theme]}</span>
-                <span className="chip">{REGION_LABEL[p.region]}</span>
                 <span className="chip">
                   {p.to_play === "b" ? "黒番" : "白番"}
                 </span>

@@ -11,11 +11,10 @@ const at = (n: number) => MARGIN + n * CELL;
 
 interface MiniBoardProps {
   sgf: string;
-  highlightRect?: [number, number, number, number];
 }
 
 /** 問題カード用の非インタラクティブな盤面サムネイル。 */
-export default function MiniBoard({ sgf, highlightRect }: MiniBoardProps) {
+export default function MiniBoard({ sgf }: MiniBoardProps) {
   const stones = boardFromMoves(movesFromSgf(sgf));
   const lines = Array.from({ length: SIZE }, (_, i) => i);
   return (
@@ -27,16 +26,6 @@ export default function MiniBoard({ sgf, highlightRect }: MiniBoardProps) {
           <line x1={at(i)} y1={at(0)} x2={at(i)} y2={at(SIZE - 1)} />
         </g>
       ))}
-      {highlightRect && (() => {
-        const [c0, r0, c1, r1] = highlightRect;
-        const yTop = SIZE - 1 - r1;
-        return (
-          <rect x={at(c0) - CELL / 2} y={at(yTop) - CELL / 2}
-                width={(c1 - c0 + 1) * CELL} height={(r1 - r0 + 1) * CELL}
-                fill="none" stroke="var(--shu)" strokeWidth={1.5}
-                strokeDasharray="4 2.5" />
-        );
-      })()}
       {stones.map(({ vertex, color }) => {
         const { x, y } = gtpToXy(vertex);
         return (
