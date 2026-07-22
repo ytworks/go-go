@@ -2,7 +2,6 @@ import { useEffect, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import { apiGet, apiPost } from "../api/client";
 import Board from "../components/Board";
-import { regionLabel } from "../region";
 import type { MoveResult, SessionResult, SessionState, Stone } from "../types";
 
 export default function Practice() {
@@ -87,15 +86,13 @@ export default function Practice() {
     }
   };
 
-  const place = regionLabel(problem.region, problem.region_coords);
   return (
     <div>
       <div className="page-head">
-        <h1>攻防練習 — {place}の
-          {problem.theme === "attack" ? "攻め" : "守り"}
+        <h1>攻防練習 — {problem.theme === "attack" ? "攻め" : "守り"}
           ({problem.to_play === "b" ? "黒番" : "白番"})</h1>
         <p className="play-note">
-          {place}で攻防してください。
+          急所を見つけて攻防してください。
           評価は決着後の感想戦で確認できます。
         </p>
       </div>

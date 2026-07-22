@@ -2,11 +2,9 @@ import { useCallback, useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { apiGet, apiPost } from "../api/client";
 import MiniBoard from "../components/MiniBoard";
-import { regionLabel } from "../region";
 import type { GenerationStatus, Problem, ProblemPage, SessionStart } from "../types";
 
 const THEME_LABEL: Record<string, string> = { attack: "攻め", defense: "守り" };
-const REGION_LABEL: Record<string, string> = { corner: "隅", side: "辺" };
 const POLL_MS = 3000;
 const PAGE_SIZE = 24;
 
@@ -153,12 +151,10 @@ export default function ProblemList() {
             <button className="problem-card" onClick={() => start(p.id)}>
               <MiniBoard sgf={p.sgf} />
               <span className="card-title">
-                #{p.id} {regionLabel(p.region, p.region_coords)}の
-                {THEME_LABEL[p.theme]}
+                #{p.id} {THEME_LABEL[p.theme]}
               </span>
               <span className="chips">
                 <span className={`chip ${p.theme}`}>{THEME_LABEL[p.theme]}</span>
-                <span className="chip">{REGION_LABEL[p.region]}</span>
                 <span className="chip">
                   {p.to_play === "b" ? "黒番" : "白番"}
                 </span>

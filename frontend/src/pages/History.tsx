@@ -19,7 +19,7 @@ const VERDICT_LABEL: Record<string, string> = {
   best: "最善", ok: "許容", bad: "失敗",
 };
 const LABEL: Record<string, string> = {
-  attack: "攻め", defense: "守り", corner: "隅", side: "辺",
+  attack: "攻め", defense: "守り",
 };
 
 export default function History() {
@@ -55,7 +55,7 @@ export default function History() {
           {rows.map((r) => (
             <tr key={r.id}>
               <td>{r.id}</td>
-              <td>#{r.problem_id} {LABEL[r.region]}の{LABEL[r.theme]}</td>
+              <td>#{r.problem_id} {LABEL[r.theme]}</td>
               <td>{r.verdict
                 ? (VERDICT_LABEL[r.verdict] ?? r.verdict)
                 : "対局中"}</td>
