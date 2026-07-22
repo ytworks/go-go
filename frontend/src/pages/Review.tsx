@@ -100,9 +100,6 @@ export default function Review() {
       winrate: m.analysis.winrate,
     })),
   ];
-  const rect = data.problem.region_coords.split(",").map(Number) as
-    [number, number, number, number];
-
   const retry = async () => {
     try {
       const started = await apiPost<SessionStart>("/api/sessions",
@@ -145,7 +142,7 @@ export default function Review() {
       </div>
       <div className="review-layout">
         <div>
-          <Board stones={stones} highlightRect={rect}
+          <Board stones={stones}
                  lastMove={index > 0 ? sessionPlies[index - 1]?.vertex
                    : baseMoves[baseMoves.length - 1]?.vertex}
                  pv={showPv ? bestPv.slice(0, 5) : undefined}

@@ -29,7 +29,7 @@ describe("ProblemList", () => {
     stubFetch([PROBLEM]);
     render(<MemoryRouter><ProblemList /></MemoryRouter>);
     await waitFor(() =>
-      expect(screen.getByRole("button", { name: /#1 隅の攻め/ }))
+      expect(screen.getByRole("button", { name: /#1 左下隅の\s*攻め/ }))
         .toBeInTheDocument());
   });
 

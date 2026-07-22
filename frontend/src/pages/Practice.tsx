@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import { apiGet, apiPost } from "../api/client";
 import Board from "../components/Board";
+import { regionLabel } from "../region";
 import type { MoveResult, SessionResult, SessionState, Stone } from "../types";
 
 export default function Practice() {
@@ -86,21 +87,20 @@ export default function Practice() {
     }
   };
 
-  const rect = problem.region_coords.split(",").map(Number) as
-    [number, number, number, number];
+  const place = regionLabel(problem.region, problem.region_coords);
   return (
     <div>
       <div className="page-head">
-        <h1>攻防練習 — {problem.region === "corner" ? "隅" : "辺"}の
+        <h1>攻防練習 — {place}の
           {problem.theme === "attack" ? "攻め" : "守り"}
           ({problem.to_play === "b" ? "黒番" : "白番"})</h1>
         <p className="play-note">
-          赤枠の{problem.region === "corner" ? "隅" : "辺"}で攻防。
+          {place}で攻防してください。
           評価は決着後の感想戦で確認できます。
         </p>
       </div>
       {playError && <p className="error">{playError}</p>}
-      <Board stones={stones} highlightRect={rect} lastMove={lastMove}
+      <Board stones={stones} lastMove={lastMove}
              onPlay={busy ? undefined : play} />
       <div className="toolbar">
         <span className="move-counter">
