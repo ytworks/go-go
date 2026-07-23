@@ -165,6 +165,22 @@ def test_stats_endpoint_returns_envelope():
     assert res["data"] == []
 
 
+def test_stats_timeseries_endpoint_returns_envelope():
+    client = setup_app()
+    pid = seed_problem(client)
+    sid = db.insert_session(app.state.conn, pid)
+    db.finish_session(app.state.conn, sid, total_loss=1.5, verdict="best")
+    res = client.get("/api/stats/timeseries").json()
+    assert res["success"] is True
+    assert len(res["data"]) == 1
+    row = res["data"][0]
+    assert row["theme"] == "attack"
+    assert row["attempts"] == 1
+    assert row["avg_loss"] == 1.5
+    assert row["best_rate"] == 1.0
+    assert "day" in row
+
+
 def test_generate_status_reports_idle():
     client = setup_app()
     res = client.get("/api/problems/generate/status").json()
