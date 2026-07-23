@@ -8,6 +8,8 @@ services:
     environment:
       DB_PATH: /data/gogo.db
       KATAGO_VISITS: "50"
+      # 日次統計の日付境界を日本時間にする (date(finished_at,'localtime') が参照)
+      TZ: Asia/Tokyo
 
   frontend:
     build: ./frontend
