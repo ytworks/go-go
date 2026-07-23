@@ -86,6 +86,45 @@ describe("useVariation", () => {
     expect(result.current.variation).toBeNull();
   });
 
+  it("ignores a stale response when the branch is cleared mid-flight", async () => {
+    let resolveFetch!: (value: unknown) => void;
+    vi.stubGlobal("fetch", vi.fn(() =>
+      new Promise((resolve) => { resolveFetch = resolve; })));
+    const { result } = renderHook(() => useVariation("7"));
+    act(() => { void result.current.play("C3", 0); });
+    expect(result.current.analyzing).toBe(true);
+    // 解析待ちの間にユーザーが分岐を破棄した
+    act(() => { result.current.clear(); });
+    await act(async () => {
+      resolveFetch({
+        ok: true,
+        json: async () => ({ success: true, data: ANALYSIS, error: null }),
+      });
+    });
+    expect(result.current.variation).toBeNull();
+    expect(result.current.analyzing).toBe(false);
+  });
+
+  it("ignores a stale response after navigating within the branch", async () => {
+    const fetchMock = stubAnalyzeApi();
+    const { result } = renderHook(() => useVariation("7"));
+    await act(async () => { await result.current.play("C3", 0); });
+    // 2 手目の解析中に ◀ で戻った
+    let resolveFetch!: (value: unknown) => void;
+    fetchMock.mockImplementationOnce(() =>
+      new Promise((resolve) => { resolveFetch = resolve; }));
+    act(() => { void result.current.play("D5", 0); });
+    act(() => { result.current.stepBack(); });
+    await act(async () => {
+      resolveFetch({
+        ok: true,
+        json: async () => ({ success: true, data: ANALYSIS, error: null }),
+      });
+    });
+    expect(result.current.variation?.moves).toEqual(["C3"]);
+    expect(result.current.cursor).toBe(0);
+  });
+
   it("keeps state and reports error when the API fails", async () => {
     vi.stubGlobal("fetch", vi.fn().mockResolvedValue({
       ok: false, status: 400,

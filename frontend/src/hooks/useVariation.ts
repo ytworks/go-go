@@ -1,4 +1,4 @@
-import { useCallback, useState } from "react";
+import { useCallback, useRef, useState } from "react";
 import { apiPost } from "../api/client";
 import type { ProblemAnalysis } from "../types";
 
@@ -35,6 +35,8 @@ export function useVariation(sessionId: string | undefined): UseVariation {
   const [cursor, setCursor] = useState(0);
   const [analyzing, setAnalyzing] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  // 解析待ちの間に破棄・移動されたら、遅れて届いた応答を無視するための世代
+  const requestGen = useRef(0);
 
   const play = useCallback(async (vertex: string, mainIndex: number) => {
     if (analyzing) return;
@@ -43,17 +45,22 @@ export function useVariation(sessionId: string | undefined): UseVariation {
     const keptMoves = variation ? variation.moves.slice(0, cursor) : [];
     const keptAnalyses = variation ? variation.analyses.slice(0, cursor) : [];
     const branch = [...keptMoves, vertex];
+    requestGen.current += 1;
+    const gen = requestGen.current;
     setAnalyzing(true);
     setError(null);
     try {
       const analysis = await apiPost<ProblemAnalysis>(
         `/api/sessions/${sessionId}/analyze`,
         { base_index: baseIndex, branch });
+      if (requestGen.current !== gen) return;  // 待機中に状態が変わった
       setVariation({ baseIndex, moves: branch,
                      analyses: [...keptAnalyses, analysis] });
       setCursor(branch.length);
     } catch (e) {
-      setError(e instanceof Error ? e.message : String(e));
+      if (requestGen.current === gen) {
+        setError(e instanceof Error ? e.message : String(e));
+      }
     } finally {
       setAnalyzing(false);
     }
@@ -61,11 +68,13 @@ export function useVariation(sessionId: string | undefined): UseVariation {
 
   const stepForward = useCallback((): boolean => {
     if (variation === null || cursor >= variation.moves.length) return false;
+    requestGen.current += 1;
     setCursor(cursor + 1);
     return true;
   }, [variation, cursor]);
 
   const clear = useCallback(() => {
+    requestGen.current += 1;
     setVariation(null);
     setCursor(0);
     setError(null);
@@ -74,6 +83,7 @@ export function useVariation(sessionId: string | undefined): UseVariation {
   const stepBack = useCallback((): boolean => {
     if (variation === null) return false;
     if (cursor > 0) {
+      requestGen.current += 1;
       setCursor(cursor - 1);
       return true;
     }
@@ -82,7 +92,9 @@ export function useVariation(sessionId: string | undefined): UseVariation {
   }, [variation, cursor, clear]);
 
   const jumpToLatest = useCallback(() => {
-    if (variation !== null) setCursor(variation.moves.length);
+    if (variation === null) return;
+    requestGen.current += 1;
+    setCursor(variation.moves.length);
   }, [variation]);
 
   return { variation, cursor, analyzing, error,
