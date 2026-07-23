@@ -93,6 +93,53 @@ def test_list_sessions_returns_history_with_problem_info():
     assert finished["theme"] == "attack"
 
 
+def _finish_at(conn, session_id: int, finished_at: str) -> None:
+    conn.execute("UPDATE sessions SET finished_at = ? WHERE id = ?",
+                 (finished_at, session_id))
+    conn.commit()
+
+
+def test_stats_timeseries_groups_by_day_and_theme():
+    conn = make_conn()
+    pid_attack = db.insert_problem(
+        conn, sgf="(;)", region="corner", region_coords="0,0,8,8",
+        to_play="b", theme="attack", difficulty=1.0,
+        analysis_json="{}", source_meta="{}")
+    pid_defense = db.insert_problem(
+        conn, sgf="(;)", region="side", region_coords="6,0,12,5",
+        to_play="w", theme="defense", difficulty=1.0,
+        analysis_json="{}", source_meta="{}")
+    # 1日目: 攻め2局 (best 1.0 / bad 3.0)
+    for verdict, loss in [("best", 1.0), ("bad", 3.0)]:
+        sid = db.insert_session(conn, pid_attack)
+        db.finish_session(conn, sid, total_loss=loss, verdict=verdict)
+        _finish_at(conn, sid, "2026-07-01 12:00:00")
+    # 2日目: 守り1局 (best 0.5)
+    sid = db.insert_session(conn, pid_defense)
+    db.finish_session(conn, sid, total_loss=0.5, verdict="best")
+    _finish_at(conn, sid, "2026-07-02 12:00:00")
+    # 未完了セッションは除外される
+    db.insert_session(conn, pid_attack)
+
+    rows = db.stats_timeseries(conn)
+    assert len(rows) == 2
+    day1 = next(r for r in rows if r["theme"] == "attack")
+    assert day1["attempts"] == 2
+    assert day1["avg_loss"] == 2.0
+    assert day1["best_rate"] == 0.5
+    day2 = next(r for r in rows if r["theme"] == "defense")
+    assert day2["attempts"] == 1
+    assert day2["avg_loss"] == 0.5
+    assert day2["best_rate"] == 1.0
+    assert day1["day"] < day2["day"]
+    assert rows == sorted(rows, key=lambda r: r["day"])
+
+
+def test_stats_timeseries_empty_when_no_finished_sessions():
+    conn = make_conn()
+    assert db.stats_timeseries(conn) == []
+
+
 def test_stats_by_theme_aggregates_finished_sessions():
     conn = make_conn()
     pid = db.insert_problem(conn, sgf="(;)", region="corner", region_coords="0,0,8,8",

@@ -194,6 +194,23 @@ def list_sessions(conn: sqlite3.Connection) -> list[dict]:
     return [dict(r) for r in rows]
 
 
+def stats_timeseries(conn: sqlite3.Connection) -> list[dict]:
+    """日ごと×テーマの成績推移(完了セッションのみ)。"""
+    rows = conn.execute(
+        """
+        SELECT date(s.finished_at, 'localtime') AS day, p.theme,
+               COUNT(*) AS attempts,
+               AVG(s.total_loss) AS avg_loss,
+               AVG(CASE WHEN s.verdict = 'best' THEN 1.0 ELSE 0.0 END) AS best_rate
+        FROM sessions s JOIN problems p ON p.id = s.problem_id
+        WHERE s.finished_at IS NOT NULL
+        GROUP BY day, p.theme
+        ORDER BY day, p.theme
+        """
+    ).fetchall()
+    return [dict(r) for r in rows]
+
+
 def stats_by_theme(conn: sqlite3.Connection) -> list[dict]:
     rows = conn.execute(
         """

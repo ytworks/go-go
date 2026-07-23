@@ -87,6 +87,14 @@ export interface StatRow {
   best_rate: number;
 }
 
+export interface TimeseriesRow {
+  day: string;
+  theme: string;
+  attempts: number;
+  avg_loss: number;
+  best_rate: number;
+}
+
 export interface GenerationStatus {
   running: boolean;
   stored: number | null;
