@@ -340,6 +340,73 @@ def test_play_move_rejects_occupied_vertex():
         pass
 
 
+def test_analyze_variation_returns_snapshot_with_candidates():
+    conn = db.get_conn(":memory:")
+    pid = make_problem(conn)
+    engine = ScriptedEngine([make_analysis(1.5, "D5")])
+    service = PracticeService(conn, engine)
+    sid = service.start(pid)["session_id"]
+    result = service.analyze_variation(sid, 0, ["C3"])
+    assert result["score_lead"] == 1.5
+    assert result["candidates"][0]["move"] == "D5"
+    assert result["ownership"] is not None
+    # 分岐手は本譜の続きの手番(黒)で積まれる
+    assert engine.calls[0][-1] == ("b", "C3")
+
+
+def test_analyze_variation_alternates_branch_colors():
+    conn = db.get_conn(":memory:")
+    pid = make_problem(conn)
+    engine = ScriptedEngine([make_analysis(1.0, "F3")])
+    service = PracticeService(conn, engine)
+    sid = service.start(pid)["session_id"]
+    service.analyze_variation(sid, 0, ["C3", "D5"])
+    assert engine.calls[0][-2:] == [("b", "C3"), ("w", "D5")]
+
+
+def test_analyze_variation_builds_on_base_index():
+    conn = db.get_conn(":memory:")
+    pid = make_problem(conn)
+    # play_move で本譜 2 手(ユーザー C3 + エンジン応手 D5)を作る
+    engine = ScriptedEngine([make_analysis(1.2, "D5"),
+                             make_analysis(1.1, "C4"),
+                             make_analysis(1.0, "F3")])
+    service = PracticeService(conn, engine)
+    sid = service.start(pid)["session_id"]
+    service.play_move(sid, "C3")
+    service.analyze_variation(sid, 1, ["E4"])
+    # 土台 = SGF 2 手 + 本譜 1 手(黒 C3)、分岐は白番から
+    assert engine.calls[-1][-2:] == [("b", "C3"), ("w", "E4")]
+
+
+def test_analyze_variation_rejects_bad_input():
+    conn = db.get_conn(":memory:")
+    pid = make_problem(conn)
+    service = PracticeService(conn, ScriptedEngine([]))
+    sid = service.start(pid)["session_id"]
+    for base_index, branch in [
+        (5, ["C3"]),          # base_index 範囲外
+        (0, []),              # 空の分岐
+        (0, ["Q16"]),         # 既に石がある
+        (0, ["C3"] * 33),     # 手数超過(同一点は重複だが先に長さで弾く)
+    ]:
+        try:
+            service.analyze_variation(sid, base_index, branch)
+            assert False, f"should raise for {base_index}, {branch}"
+        except ValueError:
+            pass
+
+
+def test_analyze_variation_unknown_session():
+    conn = db.get_conn(":memory:")
+    service = PracticeService(conn, ScriptedEngine([]))
+    try:
+        service.analyze_variation(999, 0, ["C3"])
+        assert False, "should raise KeyError"
+    except KeyError:
+        pass
+
+
 def test_session_finishes_at_max_plies_with_verdict():
     conn = db.get_conn(":memory:")
     pid = make_problem(conn)

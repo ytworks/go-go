@@ -185,3 +185,35 @@ def test_generate_status_reports_idle():
     client = setup_app()
     res = client.get("/api/problems/generate/status").json()
     assert res["data"] == {"running": False, "stored": None, "error": None}
+
+
+def test_analyze_variation_endpoint_returns_analysis():
+    client = setup_app()
+    pid = seed_problem(client)
+    sid = client.post("/api/sessions", json={"problem_id": pid}) \
+        .json()["data"]["session_id"]
+    res = client.post(f"/api/sessions/{sid}/analyze",
+                      json={"base_index": 0, "branch": ["C3"]})
+    body = res.json()
+    assert res.status_code == 200
+    assert body["success"] is True
+    assert body["data"]["candidates"][0]["move"] == "D5"
+    assert body["data"]["score_lead"] == 1.0
+
+
+def test_analyze_variation_endpoint_rejects_occupied_vertex():
+    client = setup_app()
+    pid = seed_problem(client)
+    sid = client.post("/api/sessions", json={"problem_id": pid}) \
+        .json()["data"]["session_id"]
+    res = client.post(f"/api/sessions/{sid}/analyze",
+                      json={"base_index": 0, "branch": ["Q16"]})
+    assert res.status_code == 400
+    assert res.json()["success"] is False
+
+
+def test_analyze_variation_endpoint_404_for_unknown_session():
+    client = setup_app()
+    res = client.post("/api/sessions/999/analyze",
+                      json={"base_index": 0, "branch": ["C3"]})
+    assert res.status_code == 404
