@@ -5,6 +5,7 @@ import Board from "../components/Board";
 import ResultSplash from "../components/ResultSplash";
 import ScoreGraph from "../components/ScoreGraph";
 import { boardFromMoves } from "../go";
+import { useVariation } from "../hooks/useVariation";
 import { movesFromSgf } from "../sgf";
 import type { Problem, ProblemAnalysis, ReviewData, SessionStart } from "../types";
 
@@ -32,6 +33,9 @@ export default function Review() {
   const [showPv, setShowPv] = useState(false);
   const [showOwnership, setShowOwnership] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const { variation, cursor, analyzing, error: variationError,
+          play, stepForward, stepBack, jumpToLatest, clear } =
+    useVariation(sessionId);
 
   useEffect(() => {
     apiGet<ReviewData>(`/api/sessions/${sessionId}/review`)
@@ -40,9 +44,16 @@ export default function Review() {
   }, [sessionId]);
 
   const total = data?.moves.length ?? 0;
+  // 分岐中は分岐内を遷移し、起点からさらに戻ると本譜へ復帰する
   const step = useCallback((delta: number) => {
-    setIndex((i) => Math.min(Math.max(i + delta, 0), total));
-  }, [total]);
+    if (delta > 0) {
+      if (variation !== null) { stepForward(); return; }
+      setIndex((i) => Math.min(i + delta, total));
+      return;
+    }
+    if (variation !== null && stepBack()) return;
+    setIndex((i) => Math.max(i + delta, 0));
+  }, [total, variation, stepForward, stepBack]);
 
   // ← → キーで局面を移動
   useEffect(() => {
@@ -60,24 +71,39 @@ export default function Review() {
   if (!data) return <p>読み込み中…</p>;
 
   const toPlay = data.problem.to_play;
+  const colorAt = (n: number): "b" | "w" =>
+    n % 2 === 0 ? toPlay : toPlay === "b" ? "w" : "b";
   const sessionPlies = data.moves.map((m, i) => ({
-    color: (i % 2 === 0 ? toPlay : toPlay === "b" ? "w" : "b") as "b" | "w",
-    vertex: m.move,
+    color: colorAt(i), vertex: m.move,
   }));
-  const visible = [...baseMoves, ...sessionPlies.slice(0, index)];
+  const inBranch = variation !== null;
+  const mainIndex = inBranch ? variation.baseIndex : index;
+  const branchMoves = inBranch ? variation.moves.slice(0, cursor) : [];
+  const branchPlies = branchMoves.map((vertex, i) => ({
+    color: colorAt(mainIndex + i), vertex,
+  }));
+  const visible = [...baseMoves, ...sessionPlies.slice(0, mainIndex),
+                   ...branchPlies];
   const stones = boardFromMoves(visible);  // アゲハマを正しく除去して再現
   const moveNumbers = Object.fromEntries(
-    sessionPlies.slice(0, index)
-      .map((p, i) => [p.vertex, i + 1] as const)
+    (inBranch
+      ? branchMoves.map((vertex, i) => [vertex, i + 1] as const)
+      : sessionPlies.slice(0, index)
+          .map((p, i) => [p.vertex, i + 1] as const))
       .filter(([vertex]) => vertex !== "pass"));
 
   // 表示中の局面そのものの解析。候補手=「これから打つ手」の選択肢
   const currentAnalysis: ProblemAnalysis =
-    index === 0 ? data.problem.analysis : data.moves[index - 1].analysis;
-  const nextColor: "b" | "w" =
-    index % 2 === 0 ? toPlay : toPlay === "b" ? "w" : "b";
-  // この局面で実際に打たれた手(最終図では undefined)
-  const upcoming = index < total ? data.moves[index] : null;
+    inBranch && cursor > 0 ? variation.analyses[cursor - 1]
+      : mainIndex === 0 ? data.problem.analysis
+        : data.moves[mainIndex - 1].analysis;
+  const nextColor: "b" | "w" = colorAt(mainIndex + branchMoves.length);
+  // この局面で実際に打たれた手(分岐中・最終図では null)
+  const upcoming = !inBranch && index < total ? data.moves[index] : null;
+  const lastVertex =
+    branchMoves.length > 0 ? branchMoves[branchMoves.length - 1]
+      : mainIndex > 0 ? sessionPlies[mainIndex - 1]?.vertex
+        : baseMoves[baseMoves.length - 1]?.vertex;
   const bestPv = showPv ? currentAnalysis.candidates[0]?.pv ?? [] : [];
   const ownership = currentAnalysis.ownership ?? null;
   const best = currentAnalysis.candidates[0];
@@ -142,28 +168,45 @@ export default function Review() {
       </div>
       <div className="review-layout">
         <div>
+          {variationError && <p className="error">{variationError}</p>}
           <Board stones={stones}
-                 lastMove={index > 0 ? sessionPlies[index - 1]?.vertex
-                   : baseMoves[baseMoves.length - 1]?.vertex}
+                 lastMove={lastVertex}
                  pv={showPv ? bestPv.slice(0, 5) : undefined}
                  pvFirstColor={nextColor}
                  candidates={showCandidates ? candidateMarks : undefined}
                  moveNumbers={moveNumbers}
                  playedMarker={upcoming?.move}
-                 ownership={showOwnership && ownership ? ownership : undefined} />
+                 ownership={showOwnership && ownership ? ownership : undefined}
+                 onPlay={analyzing ? undefined
+                   : (vertex) => { void play(vertex, index); }}
+                 hoverColor={analyzing ? undefined : nextColor} />
           <div className="board-nav">
-            <button onClick={() => setIndex(0)} disabled={index === 0}
+            <button onClick={() => { clear(); setIndex(0); }}
+                    disabled={index === 0 && !inBranch}
                     aria-label="出題図へ">⏮</button>
-            <button onClick={() => step(-1)} disabled={index === 0}
+            <button onClick={() => step(-1)}
+                    disabled={index === 0 && !inBranch}
                     aria-label="1手戻る">◀</button>
             <span className="move-counter">
-              {index < total ? `第 ${index + 1} 手を打つ局面` : "最終図"}
+              {inBranch
+                ? cursor === 0 ? "検討中 — 分岐起点"
+                  : `検討中 — 分岐 ${cursor} 手目`
+                : index < total ? `第 ${index + 1} 手を打つ局面` : "最終図"}
             </span>
-            <button onClick={() => step(1)} disabled={index >= total}
+            <button onClick={() => step(1)}
+                    disabled={inBranch
+                      ? cursor >= variation.moves.length : index >= total}
                     aria-label="1手進む">▶</button>
-            <button onClick={() => setIndex(total)} disabled={index >= total}
+            <button onClick={() => inBranch ? jumpToLatest()
+                      : setIndex(total)}
+                    disabled={inBranch
+                      ? cursor >= variation.moves.length : index >= total}
                     aria-label="最終図へ">⏭</button>
-            <span className="thinking-quiet">←→キーでも動かせます</span>
+            {inBranch && <button onClick={clear}>分岐を終了</button>}
+            {analyzing && <span className="thinking">KataGo 解析中</span>}
+            <span className="thinking-quiet">
+              盤クリックで試し打ち・←→キーで移動
+            </span>
           </div>
           <div>
             <label>
@@ -184,7 +227,13 @@ export default function Review() {
           </div>
         </div>
         <div className="review-side">
-          {upcoming ? (
+          {inBranch ? (
+            <div className="move-card">
+              <strong>分岐で試し打ち中(本譜 {mainIndex} 手目から)</strong>
+              <p>盤をクリックすると続きを打てます(手番は交互)。
+                ◀▶ は分岐内を移動し、起点からさらに ◀ で本譜へ戻ります。</p>
+            </div>
+          ) : upcoming ? (
             <div className="move-card">
               <strong>第 {index + 1} 手 —
                 {upcoming.player === "user" ? " あなた" : " KataGo"}は
@@ -205,12 +254,13 @@ export default function Review() {
               <p>攻防の結果です。◀ で各手の選択肢に戻れます。</p>
             </div>
           )}
-          <ScoreGraph points={points} selected={index} onSelect={setIndex} />
+          <ScoreGraph points={points} selected={mainIndex}
+                      onSelect={(i) => { clear(); setIndex(i); }} />
           <ol className="move-list">
             {data.moves.map((m, i) => (
               <li key={m.move_number}
-                  className={index === i ? "selected" : ""}
-                  onClick={() => setIndex(i)}>
+                  className={index === i && !inBranch ? "selected" : ""}
+                  onClick={() => { clear(); setIndex(i); }}>
                 <span>{m.move_number}.</span>
                 <span>{m.player === "user" ? "あなた" : "KataGo"} {m.move}</span>
                 <span className={lossBadgeClass(m.point_loss)}>
