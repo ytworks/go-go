@@ -16,6 +16,7 @@ from app.sessions.judge import point_loss, verdict_for_loss
 from app.sgf.board import gtp_from_rc, moves_from_sgf, rc_from_gtp
 
 MAX_PLIES = 24
+MAX_BRANCH_PLIES = 32  # 検討モードの分岐で受け付ける最大手数
 MIN_PLIES_FOR_SETTLE = 10  # これ未満の手数では決着判定しない(練習量の確保)
 SETTLED_THRESHOLD = 0.1
 DEFAULT_RANDOMNESS = 0.3  # 応手候補として許容する最善からの目数差
@@ -49,8 +50,8 @@ def _ownership_settled(prev: tuple | None, cur: tuple | None,
     return diff < SETTLED_THRESHOLD
 
 
-def _snapshot(analysis: Analysis) -> str:
-    return json.dumps({
+def _snapshot_dict(analysis: Analysis) -> dict:
+    return {
         "score_lead": analysis.score_lead,
         "winrate": analysis.winrate,
         "candidates": [
@@ -59,7 +60,11 @@ def _snapshot(analysis: Analysis) -> str:
             for c in analysis.candidates[:5]
         ],
         "ownership": list(analysis.ownership) if analysis.ownership else None,
-    })
+    }
+
+
+def _snapshot(analysis: Analysis) -> str:
+    return json.dumps(_snapshot_dict(analysis))
 
 
 def _stones_payload(moves: list[tuple[str, str]]) -> list[dict]:
@@ -264,6 +269,38 @@ class PracticeService:
         db.finish_session(self._conn, session_id, total_loss=total_loss,
                           verdict=verdict)
         return True, {"total_loss": total_loss, "verdict": verdict}
+
+    def analyze_variation(self, session_id: int, base_index: int,
+                          branch: list[str]) -> dict:
+        """検討モードの分岐局面を解析する(状態は保存しない)。
+
+        base_index: 土台にする本譜の手数(0〜総手数)。
+        branch: 本譜の続きから交互の手番で打つ分岐の着手列。
+        """
+        with self._move_lock:
+            _, problem, session_moves = self._load_state(session_id)
+            if not 0 <= base_index <= len(session_moves):
+                raise ValueError("base_index が範囲外です")
+            if not 1 <= len(branch) <= MAX_BRANCH_PLIES:
+                raise ValueError(
+                    f"分岐は 1〜{MAX_BRANCH_PLIES} 手で指定してください")
+            moves = self._current_moves(problem, session_moves[:base_index])
+            color = (problem["to_play"] if base_index % 2 == 0
+                     else _other(problem["to_play"]))
+            for vertex in branch:
+                self._validate_vertex(moves, vertex)
+                moves.append((color, vertex))
+                color = _other(color)
+            try:
+                analysis = self._engine.analyze(
+                    moves, max_visits=self._visits, include_ownership=True)
+            except KatagoError as exc:
+                if "illegal" in str(exc).lower():
+                    raise ValueError(
+                        "打てない手が含まれています(自殺手・コウなど)"
+                    ) from exc
+                raise
+            return _snapshot_dict(analysis)
 
     def finish(self, session_id: int) -> dict:
         """ユーザー主導の途中終了。既に終了済みなら保存済み結果を返す。"""

@@ -20,6 +20,11 @@ class MoveRequest(BaseModel):
     move: str
 
 
+class AnalyzeRequest(BaseModel):
+    base_index: int
+    branch: list[str]
+
+
 @router.post("/api/sessions")
 def start_session(request: Request, body: StartRequest):
     try:
@@ -56,6 +61,24 @@ def play_move(request: Request, session_id: int, body: MoveRequest):
         return ok(request.app.state.service.play_move(session_id, body.move))
     except KeyError:
         return JSONResponse(err("セッションが見つかりません"), status_code=404)
+    except ValueError as exc:
+        return JSONResponse(err(str(exc)), status_code=400)
+    except KatagoError:
+        return JSONResponse(
+            err("KataGo エンジンでエラーが発生しました。もう一度お試しください"),
+            status_code=502)
+
+
+@router.post("/api/sessions/{session_id}/analyze")
+def analyze_variation(request: Request, session_id: int,
+                      body: AnalyzeRequest):
+    """検討モードの分岐局面を解析して候補手を返す(保存しない)。"""
+    try:
+        return ok(request.app.state.service.analyze_variation(
+            session_id, body.base_index, body.branch))
+    except KeyError:
+        return JSONResponse(err("セッションが見つかりません"),
+                            status_code=404)
     except ValueError as exc:
         return JSONResponse(err(str(exc)), status_code=400)
     except KatagoError:
