@@ -1,4 +1,4 @@
-import { render, screen, waitFor } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { MemoryRouter, Route, Routes } from "react-router-dom";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import Practice from "../src/pages/Practice";
@@ -42,6 +42,20 @@ describe("Practice", () => {
     // 途中終了の導線がある
     expect(screen.getByRole("button", { name: "終了して感想戦へ" }))
       .toBeInTheDocument();
+  });
+
+  it("previews the to-play color when hovering an empty vertex", async () => {
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue({
+      ok: true, json: async () => ({ success: true, data: STATE, error: null }),
+    }));
+    const { container } = renderPractice();
+    await waitFor(() =>
+      expect(container.querySelectorAll("circle.stone")).toHaveLength(1));
+    fireEvent.mouseEnter(container.querySelector('[data-vertex="D4"]')!);
+    const preview = container.querySelector("circle.hover-preview")!;
+    expect(preview).toBeInTheDocument();
+    // to_play が黒なのでプレビューは黒石
+    expect(preview.getAttribute("fill")).toBe("#111");
   });
 
   it("redirects to review when the session is already finished", async () => {
