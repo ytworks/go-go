@@ -98,7 +98,8 @@ export default function Practice() {
       </div>
       {playError && <p className="error">{playError}</p>}
       <Board stones={stones} lastMove={lastMove}
-             onPlay={busy ? undefined : play} />
+             onPlay={busy ? undefined : play}
+             hoverColor={busy ? undefined : problem.to_play} />
       <div className="toolbar">
         <span className="move-counter">
           {moveCount === 0 ? "あなたの番です" : `第 ${moveCount} 手`}

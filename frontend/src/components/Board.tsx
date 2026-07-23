@@ -1,3 +1,5 @@
+import { useState } from "react";
+
 const SIZE = 19;
 const CELL = 30;
 const MARGIN = 40;
@@ -37,6 +39,8 @@ export interface BoardProps {
   playedMarker?: string;
   ownership?: number[];
   onPlay?: (vertex: string) => void;
+  /** 空点ホバー時に半透明で表示する石の色(着手可能なときのみ指定) */
+  hoverColor?: "b" | "w";
 }
 
 function candidateColor(loss: number): string {
@@ -49,9 +53,13 @@ const LINES = Array.from({ length: SIZE }, (_, i) => i);
 
 export default function Board({
   stones, lastMove, pv, pvFirstColor = "b", candidates,
-  moveNumbers, playedMarker, ownership, onPlay,
+  moveNumbers, playedMarker, ownership, onPlay, hoverColor,
 }: BoardProps) {
   const occupied = new Set(stones.map((s) => s.vertex));
+  const [hoveredVertex, setHoveredVertex] = useState<string | null>(null);
+  const showPreview =
+    hoverColor !== undefined && hoveredVertex !== null &&
+    !occupied.has(hoveredVertex);
 
   return (
     <svg viewBox={`0 0 ${BOARD_PX} ${BOARD_PX}`} className="board"
@@ -155,6 +163,15 @@ export default function Board({
           </g>
         );
       })}
+      {showPreview && (() => {
+        const { x, y } = gtpToXy(hoveredVertex);
+        return (
+          <circle className="hover-preview" cx={px(x)} cy={px(y)}
+                  r={CELL * 0.47}
+                  fill={hoverColor === "b" ? "#111" : "#fafafa"}
+                  opacity={0.5} pointerEvents="none" />
+        );
+      })()}
       {onPlay && LINES.map((y) => LINES.map((x) => {
         const vertex = xyToGtp(x, y);
         const isOccupied = occupied.has(vertex);
@@ -163,7 +180,11 @@ export default function Board({
                 x={px(x) - CELL / 2} y={px(y) - CELL / 2}
                 width={CELL} height={CELL} fill="transparent"
                 style={isOccupied ? undefined : { cursor: "pointer" }}
-                onClick={isOccupied ? undefined : () => onPlay(vertex)} />
+                onClick={isOccupied ? undefined : () => onPlay(vertex)}
+                onMouseEnter={isOccupied
+                  ? undefined : () => setHoveredVertex(vertex)}
+                onMouseLeave={isOccupied
+                  ? undefined : () => setHoveredVertex(null)} />
         );
       }))}
     </svg>

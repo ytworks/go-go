@@ -31,6 +31,45 @@ describe("Board", () => {
     expect(onPlay).not.toHaveBeenCalled();
   });
 
+  it("shows a translucent preview stone on hover over an empty vertex", () => {
+    const { container } = render(
+      <Board stones={[{ vertex: "Q16", color: "b" }]} hoverColor="w"
+             onPlay={vi.fn()} />,
+    );
+    fireEvent.mouseEnter(container.querySelector('[data-vertex="D4"]')!);
+    const preview = container.querySelector("circle.hover-preview")!;
+    expect(preview).toBeInTheDocument();
+    expect(preview.getAttribute("fill")).toBe("#fafafa");
+  });
+
+  it("hides the preview stone on mouse leave", () => {
+    const { container } = render(
+      <Board stones={[]} hoverColor="b" onPlay={vi.fn()} />,
+    );
+    const overlay = container.querySelector('[data-vertex="D4"]')!;
+    fireEvent.mouseEnter(overlay);
+    expect(container.querySelector("circle.hover-preview")).toBeInTheDocument();
+    fireEvent.mouseLeave(overlay);
+    expect(container.querySelector("circle.hover-preview")).toBeNull();
+  });
+
+  it("does not show a preview stone over occupied vertices", () => {
+    const { container } = render(
+      <Board stones={[{ vertex: "Q16", color: "b" }]} hoverColor="w"
+             onPlay={vi.fn()} />,
+    );
+    fireEvent.mouseEnter(container.querySelector('[data-vertex="Q16"]')!);
+    expect(container.querySelector("circle.hover-preview")).toBeNull();
+  });
+
+  it("does not show a preview stone without hoverColor", () => {
+    const { container } = render(
+      <Board stones={[]} onPlay={vi.fn()} />,
+    );
+    fireEvent.mouseEnter(container.querySelector('[data-vertex="D4"]')!);
+    expect(container.querySelector("circle.hover-preview")).toBeNull();
+  });
+
   it("renders move numbers on stones when provided", () => {
     const { container } = render(
       <Board stones={[{ vertex: "C3", color: "b" },
